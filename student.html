@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>بوابة الطالب — Mostafa's Math Hub</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #162032;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #f5b921;
+      --cyan: #38bdf8;
+      --ok: #34d399;
+      --bad: #f87171;
+      --border: #334155;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px 14px 40px;
+      background: var(--bg); color: var(--ink);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      line-height: 1.55;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .item { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button, .btn-link {
+      border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px;
+      font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+      background: var(--card-2); color: var(--ink); text-decoration: none; display: inline-block;
+    }
+    button.primary, .btn-link.primary { background: var(--gold); color: #2b1d00; border-color: var(--gold); }
+    button.active { background: var(--cyan); color: #0f172a; border-color: var(--cyan); }
+    input, textarea {
+      width: 100%; padding: 9px 11px; border-radius: 9px; font-family: inherit; font-size: 14px;
+      background: var(--card); color: var(--ink); border: 1px solid var(--border);
+    }
+    label { display: block; font-size: 12.5px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+    .badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #273549; }
+    .badge.exam { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
+    .badge.hw { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+    .badge.graded { background: rgba(52, 211, 153, 0.2); color: #6ee7b7; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .err { color: var(--bad); font-size: 13px; font-weight: 700; }
+    .ok { color: var(--ok); font-size: 13px; font-weight: 700; }
+    .feedback-box { background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.35); border-radius: 10px; padding: 10px 12px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>بوابة الطالب — Mostafa's Math Hub</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <a href="index.html" style="color:var(--cyan); font-size:13px; text-decoration:none;">← الرئيسية</a>
+        <button id="btnLogout" class="hidden" type="button">خروج</button>
+      </div>
+    </header>
+
+    <section id="loginCard" class="card" style="max-width:420px; width:100%; margin:30px auto;">
+      <h2 style="margin:0 0 10px; font-size:18px;">دخول الطالب</h2>
+      <p class="muted" style="margin:0 0 12px;">استخدم الإيميل والباسورد اللي مستر مصطفى بعتهملك.</p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div><label>الإيميل</label><input id="loginEmail" type="email" autocomplete="username" /></div>
+        <div><label>الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
+        <button id="btnLogin" class="primary" type="button">دخول</button>
+        <div id="loginErr" class="err"></div>
+      </div>
+    </section>
+
+    <section id="portal" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card">
+        <div class="row">
+          <div>
+            <strong id="welcomeName" style="font-size:17px;">أهلاً</strong>
+            <div id="welcomeGrade" class="muted"></div>
+          </div>
+          <button id="btnRefresh" type="button">↻ تحديث</button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="active" data-filter="all" type="button">الكل</button>
+        <button data-filter="homework" type="button">الواجبات</button>
+        <button data-filter="exam" type="button">الامتحانات</button>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 6px; font-size:17px;">الواجبات والامتحانات</h2>
+        <div id="list" class="muted">جاري التحميل...</div>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/supabase-config.js"></script>
+  <script>
+    const CFG = window.SUPABASE_CONFIG;
+    let TOKEN = localStorage.getItem("mh_student_token") || "";
+    let PROFILE = null;
+    let ASSIGNMENTS = [];
+    let SUBMISSIONS = [];
+    let FILTER = "all";
+
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const api = async (path, opts = {}) => {
+      const headers = Object.assign({
+        "Content-Type": "application/json",
+        "apikey": CFG.publishableKey,
+        "Authorization": "Bearer " + TOKEN
+      }, opts.headers || {});
+      const res = await fetch(CFG.url + path, Object.assign({}, opts, { headers }));
+      if (!res.ok) throw new Error((await res.text()) || res.statusText);
+      const ct = res.headers.get("content-type") || "";
+      return ct.includes("application/json") ? res.json() : null;
+    };
+
+    async function downloadSigned(filePath, fileName) {
+      const res = await fetch(`${CFG.url}/storage/v1/object/authenticated/portal-files/${encodeURI(filePath)}`, {
+        headers: { "apikey": CFG.publishableKey, "Authorization": "Bearer " + TOKEN }
+      });
+      if (!res.ok) { alert("تعذر تحميل الملف."); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = fileName || "file"; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function loadPortal() {
+      const profiles = await api("/rest/v1/students?select=*&limit=1");
+      PROFILE = profiles && profiles[0] ? profiles[0] : null;
+      if (!PROFILE) {
+        document.getElementById("list").innerHTML = "<p class='err'>حسابك لسه مش مربوط بملف طالب عند مستر مصطفى. تواصل معاه على واتساب.</p>";
+        return;
+      }
+      document.getElementById("welcomeName").textContent = `أهلاً يا ${PROFILE.full_name} 👋`;
+      document.getElementById("welcomeGrade").textContent = `${PROFILE.grade} • ${PROFILE.curriculum}`;
+
+      const [assigns, subs] = await Promise.all([
+        api("/rest/v1/assignments?select=*&order=created_at.desc"),
+        api("/rest/v1/submissions?select=*&order=submitted_at.desc")
+      ]);
+      ASSIGNMENTS = assigns || [];
+      SUBMISSIONS = subs || [];
+      renderList();
+    }
+
+    function renderList() {
+      const items = ASSIGNMENTS.filter((a) => FILTER === "all" || a.type === FILTER);
+      const el = document.getElementById("list");
+      if (!items.length) { el.innerHTML = "<p class='muted'>مفيش واجبات أو امتحانات حالياً.</p>"; return; }
+
+      el.innerHTML = items.map((a) => {
+        const sub = SUBMISSIONS.find((s) => s.assignment_id === a.id);
+        const typeLabel = a.type === "exam" ? "امتحان" : "واجب";
+        const typeCls = a.type === "exam" ? "exam" : "hw";
+        return `
+          <div class="item">
+            <div class="row">
+              <strong>${esc(a.title)}</strong>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <span class="badge ${typeCls}">${typeLabel}</span>
+                ${sub ? (sub.status === "graded" ? `<span class="badge graded">تم التصحيح ✓</span>` : `<span class="badge">تم التسليم</span>`) : `<span class="badge">لسه ماتسلمش</span>`}
+              </div>
+            </div>
+            ${a.description ? `<div class="muted">${esc(a.description)}</div>` : ""}
+            <div class="muted">
+              ${a.due_date ? `آخر ميعاد: ${esc(a.due_date)} • ` : ""}
+              الدرجة النهائية: ${a.max_score}
+            </div>
+            ${a.file_path ? `<div><button type="button" data-dl-path="${esc(a.file_path)}" data-dl-name="${esc(a.file_name || "questions")}">⬇ تحميل ملف الأسئلة (${esc(a.file_name || "ملف")})</button></div>` : ""}
+
+            ${sub && sub.status === "graded" ? `
+              <div class="feedback-box">
+                <strong>الدرجة: ${sub.score !== null ? sub.score : "-"} / ${a.max_score}</strong>
+                ${sub.feedback ? `<div style="margin-top:4px;">ملاحظات مستر مصطفى: ${esc(sub.feedback)}</div>` : ""}
+              </div>
+            ` : `
+              <div style="border-top:1px dashed var(--border); padding-top:8px; margin-top:4px;">
+                <label>${sub ? "استبدال ملف الحل:" : "ارفع ملف الحل (PDF أو صورة):"}</label>
+                <input type="file" data-file-for="${a.id}" accept=".pdf,image/*" />
+                <textarea data-notes-for="${a.id}" rows="2" placeholder="ملاحظة اختيارية لمستر مصطفى..." style="margin-top:6px;">${esc(sub?.notes || "")}</textarea>
+                <div style="display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;">
+                  <button type="button" class="primary" data-submit-for="${a.id}">${sub ? "تحديث التسليم" : "تسليم الحل"}</button>
+                  ${sub ? `<button type="button" data-dl-path="${esc(sub.file_path)}" data-dl-name="${esc(sub.file_name)}">عرض تسليمك (${esc(sub.file_name)})</button>` : ""}
+                </div>
+                <div class="ok" id="msg-${a.id}" style="margin-top:4px;"></div>
+              </div>
+            `}
+          </div>`;
+      }).join("");
+
+      el.querySelectorAll("[data-dl-path]").forEach((btn) => {
+        btn.addEventListener("click", () => downloadSigned(btn.dataset.dlPath, btn.dataset.dlName));
+      });
+
+      el.querySelectorAll("[data-submit-for]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const aid = btn.dataset.submitFor;
+          const fileInput = el.querySelector(`[data-file-for="${aid}"]`);
+          const notes = el.querySelector(`[data-notes-for="${aid}"]`).value.trim();
+          const msgEl = document.getElementById("msg-" + aid);
+          const file = fileInput.files[0];
+          if (!file) { msgEl.className = "err"; msgEl.textContent = "اختار ملف الحل الأول."; return; }
+
+          btn.disabled = true;
+          msgEl.className = "muted";
+          msgEl.textContent = "جاري رفع الملف...";
+          try {
+            const safeName = file.name.replace(/[^\w.\-]/g, "_");
+            const path = `submissions/${PROFILE.id}/${aid}_${Date.now()}_${safeName}`;
+            const up = await fetch(`${CFG.url}/storage/v1/object/portal-files/${encodeURI(path)}`, {
+              method: "POST",
+              headers: {
+                "apikey": CFG.publishableKey,
+                "Authorization": "Bearer " + TOKEN,
+                "Content-Type": file.type || "application/octet-stream"
+              },
+              body: file
+            });
+            if (!up.ok) throw new Error(await up.text());
+
+            const existing = SUBMISSIONS.find((s) => s.assignment_id === aid);
+            if (existing) {
+              await api(`/rest/v1/submissions?id=eq.${existing.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ file_path: path, file_name: file.name, notes, submitted_at: new Date().toISOString() })
+              });
+            } else {
+              await api("/rest/v1/submissions", {
+                method: "POST",
+                headers: { "Prefer": "return=minimal" },
+                body: JSON.stringify({ assignment_id: aid, student_id: PROFILE.id, file_path: path, file_name: file.name, notes, status: "submitted" })
+              });
+            }
+            msgEl.className = "ok";
+            msgEl.textContent = "تم تسليم الحل بنجاح ✓";
+            loadPortal();
+          } catch (e) {
+            btn.disabled = false;
+            msgEl.className = "err";
+            msgEl.textContent = "خطأ في الرفع: " + e.message;
+          }
+        });
+      });
+    }
+
+    function showPortal() {
+      document.getElementById("loginCard").classList.add("hidden");
+      document.getElementById("portal").classList.remove("hidden");
+      document.getElementById("btnLogout").classList.remove("hidden");
+      loadPortal().catch((e) => {
+        if (String(e.message).includes("JWT") || String(e.message).includes("401")) logout();
+      });
+    }
+
+    function logout() {
+      TOKEN = "";
+      localStorage.removeItem("mh_student_token");
+      document.getElementById("loginCard").classList.remove("hidden");
+      document.getElementById("portal").classList.add("hidden");
+      document.getElementById("btnLogout").classList.add("hidden");
+    }
+
+    document.getElementById("btnLogin").addEventListener("click", async () => {
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      try {
+        const res = await fetch(CFG.url + "/auth/v1/token?grant_type=password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.publishableKey },
+          body: JSON.stringify({
+            email: document.getElementById("loginEmail").value.trim(),
+            password: document.getElementById("loginPass").value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error_description || data.msg || "فشل الدخول");
+        TOKEN = data.access_token;
+        localStorage.setItem("mh_student_token", TOKEN);
+        showPortal();
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", logout);
+    document.getElementById("btnRefresh").addEventListener("click", loadPortal);
+    document.querySelectorAll("[data-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-filter]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        FILTER = btn.dataset.filter;
+        renderList();
+      });
+    });
+
+    if (TOKEN) showPortal();
+  </script>
+</body>
+</html>
