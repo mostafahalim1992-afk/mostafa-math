@@ -185,6 +185,15 @@
             <option value="cancelled">ملغية (cancelled)</option>
           </select>
         </div>
+        <details style="background:var(--card-2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+          <summary style="cursor:pointer; font-weight:700; font-size:13.5px;">إعداد Google Meet التلقائي (اختياري — يُحفظ في متصفحك فقط)</summary>
+          <div class="grid2" style="margin-top:8px;">
+            <div><label>Apps Script Web App URL</label><input id="gasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+            <div><label>Webhook Secret</label><input id="gasSecret" type="password" placeholder="WEBHOOK_SECRET" /></div>
+          </div>
+          <button id="btnSaveGas" type="button" style="margin-top:8px; font-size:12.5px;">حفظ الإعداد محلياً</button>
+          <span id="gasMsg" class="ok" style="margin-right:8px;"></span>
+        </details>
         <div id="bookingsAdminList" class="muted">جاري التحميل...</div>
       </div>
     </section>
@@ -275,10 +284,38 @@
       el.querySelectorAll("[data-bk-confirm]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.dataset.bkConfirm;
-          const meet_link = el.querySelector(`[data-meet-in="${id}"]`).value.trim();
+          const b = BOOKINGS.find((x) => x.id === id);
+          let meet_link = el.querySelector(`[data-meet-in="${id}"]`).value.trim();
+          let calendar_event_id = b?.calendar_event_id || "";
+
+          // Auto-create Google Calendar event + Meet link via Apps Script if configured
+          const gasUrl = localStorage.getItem("mh_gas_url") || "";
+          const gasSecret = localStorage.getItem("mh_gas_secret") || "";
+          if (!meet_link && b && b.mode === "online" && gasUrl && gasSecret) {
+            btn.disabled = true;
+            btn.textContent = "جاري إنشاء Meet...";
+            try {
+              const r = await fetch(gasUrl, {
+                method: "POST",
+                body: JSON.stringify({
+                  secret: gasSecret,
+                  title: `Math Lesson — ${b.students?.full_name || "Student"} (${b.booking_type === "trial" ? "Trial" : "Full"})`,
+                  description: `Mostafa's Math Hub (${b.students?.grade || ""})`,
+                  start_time: b.start_time,
+                  end_time: b.end_time
+                })
+              });
+              const out = await r.json();
+              if (out.ok && out.meet_link) {
+                meet_link = out.meet_link;
+                calendar_event_id = out.event_id || "";
+              }
+            } catch (e) {}
+          }
+
           await api(`/rest/v1/bookings?id=eq.${id}`, {
             method: "PATCH",
-            body: JSON.stringify({ status: "confirmed", meet_link })
+            body: JSON.stringify({ status: "confirmed", meet_link, calendar_event_id })
           });
           loadAll();
         });
@@ -673,6 +710,13 @@
     document.getElementById("studentSearch").addEventListener("input", renderStudents);
     document.getElementById("sessionSearch").addEventListener("input", renderSessions);
     document.getElementById("bkFilter").addEventListener("change", renderBookingsAdmin);
+    document.getElementById("gasUrl").value = localStorage.getItem("mh_gas_url") || "";
+    document.getElementById("gasSecret").value = localStorage.getItem("mh_gas_secret") || "";
+    document.getElementById("btnSaveGas").addEventListener("click", () => {
+      localStorage.setItem("mh_gas_url", document.getElementById("gasUrl").value.trim());
+      localStorage.setItem("mh_gas_secret", document.getElementById("gasSecret").value.trim());
+      document.getElementById("gasMsg").textContent = "تم الحفظ ✓";
+    });
 
     document.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
