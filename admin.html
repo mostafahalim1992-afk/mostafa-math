@@ -175,9 +175,12 @@
           ${l.preferred_times ? `<div class="muted">المواعيد: ${esc(l.preferred_times)}</div>` : ""}
           ${l.notes ? `<div class="muted">ملاحظات: ${esc(l.notes)}</div>` : ""}
           <div class="row">
-            <select data-lead-status="${l.id}" style="width:auto;">
-              ${["new", "contacted", "trial_booked", "enrolled", "closed"].map((st) => `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`).join("")}
-            </select>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select data-lead-status="${l.id}" style="width:auto;">
+                ${["new", "contacted", "trial_booked", "enrolled", "closed"].map((st) => `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`).join("")}
+              </select>
+              ${l.status !== "enrolled" ? `<button type="button" class="primary" data-convert-lead="${l.id}" style="padding:7px 12px; font-size:13px;">+ تحويل لطالب</button>` : `<span class="ok">تم التحويل لطالب ✓</span>`}
+            </div>
             <span class="muted">${new Date(l.created_at).toLocaleString("ar-EG")}</span>
           </div>
         </div>`).join("");
@@ -189,6 +192,40 @@
             body: JSON.stringify({ status: sel.value })
           });
           loadAll();
+        });
+      });
+
+      el.querySelectorAll("[data-convert-lead]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const lead = leads.find((x) => x.id === btn.dataset.convertLead);
+          if (!lead) return;
+          btn.disabled = true;
+          btn.textContent = "جاري التحويل...";
+          try {
+            await api("/rest/v1/students", {
+              method: "POST",
+              headers: { "Prefer": "return=minimal" },
+              body: JSON.stringify({
+                lead_id: lead.id,
+                full_name: lead.name,
+                grade: lead.level,
+                curriculum: "IGCSE",
+                parent_name: "",
+                parent_phone: lead.phone || "",
+                mode: lead.lesson_type === "home" ? "home" : "online",
+                active: true
+              })
+            });
+            await api(`/rest/v1/leads?id=eq.${lead.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ status: "enrolled" })
+            });
+            loadAll();
+          } catch (e) {
+            btn.disabled = false;
+            btn.textContent = "+ تحويل لطالب";
+            alert("حصل خطأ أثناء التحويل: " + e.message);
+          }
         });
       });
     }
