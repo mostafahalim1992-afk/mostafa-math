@@ -89,7 +89,20 @@
 
       <!-- Leads -->
       <div id="tab-leads" class="card">
-        <h2 style="margin:0 0 8px; font-size:17px;">طلبات الحجز والحصص التجريبية</h2>
+        <div class="row" style="margin-bottom:10px;">
+          <h2 style="margin:0; font-size:17px;">طلبات الحجز والحصص التجريبية</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input id="leadSearch" type="text" placeholder="بحث بالاسم أو المرحلة..." style="width:190px;" />
+            <select id="leadFilter" style="width:auto;">
+              <option value="all">كل الحالات</option>
+              <option value="new">new</option>
+              <option value="contacted">contacted</option>
+              <option value="trial_booked">trial_booked</option>
+              <option value="enrolled">enrolled</option>
+              <option value="closed">closed</option>
+            </select>
+          </div>
+        </div>
         <div id="leadsList" class="muted">جاري التحميل...</div>
       </div>
 
@@ -106,7 +119,11 @@
         </div>
         <button id="btnAddStudent" class="primary" style="margin-top:10px;" type="button">+ إضافة طالب</button>
         <div id="stMsg" class="ok" style="margin-top:6px;"></div>
-        <div id="studentsList" style="margin-top:12px;"></div>
+        <div class="row" style="margin-top:14px;">
+          <strong style="font-size:15px;">قايمة الطلبة</strong>
+          <input id="studentSearch" type="text" placeholder="بحث باسم الطالب أو المرحلة..." style="width:220px;" />
+        </div>
+        <div id="studentsList" style="margin-top:8px;"></div>
       </div>
 
       <!-- Sessions -->
@@ -123,7 +140,11 @@
         <div style="margin-top:8px;"><label>ملاحظات</label><textarea id="seNotes" rows="2"></textarea></div>
         <button id="btnAddSession" class="primary" style="margin-top:10px;" type="button">+ تسجيل الحصة</button>
         <div id="seMsg" class="ok" style="margin-top:6px;"></div>
-        <div id="sessionsList" style="margin-top:12px;"></div>
+        <div class="row" style="margin-top:14px;">
+          <strong style="font-size:15px;">سجل الحصص</strong>
+          <input id="sessionSearch" type="text" placeholder="بحث بالطالب أو الموضوع..." style="width:220px;" />
+        </div>
+        <div id="sessionsList" style="margin-top:8px;"></div>
       </div>
     </section>
   </div>
@@ -132,7 +153,9 @@
   <script>
     const CFG = window.SUPABASE_CONFIG;
     let TOKEN = localStorage.getItem("mh_admin_token") || "";
+    let LEADS = [];
     let STUDENTS = [];
+    let SESSIONS = [];
 
     const api = async (path, opts = {}) => {
       const headers = Object.assign({
@@ -155,17 +178,53 @@
       const [leads, students, sessions] = await Promise.all([
         api("/rest/v1/leads?select=*&order=created_at.desc"),
         api("/rest/v1/students?select=*&order=full_name.asc"),
-        api("/rest/v1/sessions?select=*,students(full_name)&order=session_date.desc&limit=50")
+        api("/rest/v1/sessions?select=*,students(full_name)&order=session_date.desc&limit=100")
       ]);
+      LEADS = leads || [];
       STUDENTS = students || [];
-      renderLeads(leads || []);
-      renderStudents(STUDENTS);
-      renderSessions(sessions || []);
+      SESSIONS = sessions || [];
+      renderLeads();
+      renderStudents();
+      renderSessions();
     }
 
-    function renderLeads(leads) {
+    function normalizePhone(raw) {
+      const digits = String(raw || "").replace(/\D/g, "");
+      if (!digits) return "";
+      if (digits.startsWith("20")) return digits;
+      if (digits.startsWith("0")) return "20" + digits.slice(1);
+      return digits;
+    }
+
+    function buildParentReport(student) {
+      const rows = SESSIONS.filter((x) => x.student_id === student.id);
+      const total = rows.length;
+      const attended = rows.filter((x) => x.attended).length;
+      const hwDone = rows.filter((x) => x.homework_status === "done").length;
+      const scores = rows.map((x) => x.score).filter((v) => v !== null && v !== undefined && v !== "");
+      const avg = scores.length ? (scores.reduce((a, b) => a + Number(b), 0) / scores.length).toFixed(1) + "%" : "مفيش درجات لسه";
+      const lastTopic = rows[0]?.topic || "—";
+      return [
+        `أهلاً بحضرتك${student.parent_name ? " يا " + student.parent_name : ""} 👋`,
+        `ملخص متابعة ${student.full_name} (${student.grade}) في الـ Math:`,
+        `• الحضور: ${attended} من ${total} حصص`,
+        `• الواجبات المكتملة: ${hwDone} من ${total}`,
+        `• متوسط الدرجات: ${avg}`,
+        `• آخر موضوع: ${lastTopic}`,
+        `بالتوفيق دايماً — مستر مصطفى`
+      ].join("\n");
+    }
+
+    function renderLeads() {
+      const q = (document.getElementById("leadSearch")?.value || "").trim().toLowerCase();
+      const flt = document.getElementById("leadFilter")?.value || "all";
+      const leads = LEADS.filter((l) => {
+        if (flt !== "all" && l.status !== flt) return false;
+        if (!q) return true;
+        return (`${l.name} ${l.level} ${l.notes || ""}`).toLowerCase().includes(q);
+      });
       const el = document.getElementById("leadsList");
-      if (!leads.length) { el.innerHTML = "<p class='muted'>مفيش طلبات حجز لسه.</p>"; return; }
+      if (!leads.length) { el.innerHTML = "<p class='muted'>مفيش طلبات مطابقة.</p>"; return; }
       el.innerHTML = leads.map((l) => `
         <div class="item">
           <div class="row">
@@ -180,6 +239,7 @@
                 ${["new", "contacted", "trial_booked", "enrolled", "closed"].map((st) => `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`).join("")}
               </select>
               ${l.status !== "enrolled" ? `<button type="button" class="primary" data-convert-lead="${l.id}" style="padding:7px 12px; font-size:13px;">+ تحويل لطالب</button>` : `<span class="ok">تم التحويل لطالب ✓</span>`}
+              <button type="button" data-del-lead="${l.id}" style="padding:7px 11px; font-size:13px; color:var(--bad);">حذف</button>
             </div>
             <span class="muted">${new Date(l.created_at).toLocaleString("ar-EG")}</span>
           </div>
@@ -197,7 +257,7 @@
 
       el.querySelectorAll("[data-convert-lead]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          const lead = leads.find((x) => x.id === btn.dataset.convertLead);
+          const lead = LEADS.find((x) => x.id === btn.dataset.convertLead);
           if (!lead) return;
           btn.disabled = true;
           btn.textContent = "جاري التحويل...";
@@ -228,13 +288,26 @@
           }
         });
       });
+
+      el.querySelectorAll("[data-del-lead]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("متأكد إنك عايز تحذف طلب الحجز ده؟")) return;
+          await api(`/rest/v1/leads?id=eq.${btn.dataset.delLead}`, { method: "DELETE" });
+          loadAll();
+        });
+      });
     }
 
-    function renderStudents(list) {
+    function renderStudents() {
       const sel = document.getElementById("seStudent");
-      sel.innerHTML = list.map((s) => `<option value="${s.id}">${esc(s.full_name)} (${esc(s.grade)})</option>`).join("");
+      sel.innerHTML = STUDENTS.map((s) => `<option value="${s.id}">${esc(s.full_name)} (${esc(s.grade)})</option>`).join("");
+      const q = (document.getElementById("studentSearch")?.value || "").trim().toLowerCase();
+      const list = STUDENTS.filter((s) => {
+        if (!q) return true;
+        return (`${s.full_name} ${s.grade} ${s.parent_name || ""}`).toLowerCase().includes(q);
+      });
       const el = document.getElementById("studentsList");
-      if (!list.length) { el.innerHTML = "<p class='muted'>مفيش طلبة مسجلين لسه.</p>"; return; }
+      if (!list.length) { el.innerHTML = "<p class='muted'>مفيش طلبة مطابقين.</p>"; return; }
       el.innerHTML = list.map((s) => `
         <div class="item">
           <div class="row">
@@ -242,12 +315,44 @@
             <span class="badge">${s.mode === "home" ? "في البيت" : "أونلاين"} • ${esc(s.curriculum)}</span>
           </div>
           <div class="muted">ولي الأمر: ${esc(s.parent_name || "-")} • ${esc(s.parent_phone || "-")}</div>
+          <div class="row" style="margin-top:4px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="primary" data-report-student="${s.id}" style="padding:7px 12px; font-size:13px;">تقرير ولي الأمر (WhatsApp)</button>
+              <button type="button" data-del-student="${s.id}" style="padding:7px 11px; font-size:13px; color:var(--bad);">حذف</button>
+            </div>
+          </div>
         </div>`).join("");
+
+      el.querySelectorAll("[data-report-student]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const student = STUDENTS.find((x) => x.id === btn.dataset.reportStudent);
+          if (!student) return;
+          const msg = buildParentReport(student);
+          const phone = normalizePhone(student.parent_phone);
+          const url = phone
+            ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+            : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+          window.open(url, "_blank", "noopener");
+        });
+      });
+
+      el.querySelectorAll("[data-del-student]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("متأكد إنك عايز تحذف الطالب ده وكل حصصه؟")) return;
+          await api(`/rest/v1/students?id=eq.${btn.dataset.delStudent}`, { method: "DELETE" });
+          loadAll();
+        });
+      });
     }
 
-    function renderSessions(list) {
+    function renderSessions() {
+      const q = (document.getElementById("sessionSearch")?.value || "").trim().toLowerCase();
+      const list = SESSIONS.filter((se) => {
+        if (!q) return true;
+        return (`${se.students?.full_name || ""} ${se.topic} ${se.notes || ""}`).toLowerCase().includes(q);
+      });
       const el = document.getElementById("sessionsList");
-      if (!list.length) { el.innerHTML = "<p class='muted'>مفيش حصص متسجلة لسه.</p>"; return; }
+      if (!list.length) { el.innerHTML = "<p class='muted'>مفيش حصص مطابقة.</p>"; return; }
       el.innerHTML = list.map((se) => `
         <div class="item">
           <div class="row">
@@ -256,7 +361,16 @@
           </div>
           ${se.score !== null ? `<div class="muted">الدرجة: ${se.score}%</div>` : ""}
           ${se.notes ? `<div class="muted">${esc(se.notes)}</div>` : ""}
+          <div><button type="button" data-del-session="${se.id}" style="padding:5px 10px; font-size:12.5px; color:var(--bad);">حذف</button></div>
         </div>`).join("");
+
+      el.querySelectorAll("[data-del-session]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("متأكد إنك عايز تحذف الحصة دي؟")) return;
+          await api(`/rest/v1/sessions?id=eq.${btn.dataset.delSession}`, { method: "DELETE" });
+          loadAll();
+        });
+      });
     }
 
     function showDash() {
@@ -301,6 +415,10 @@
 
     document.getElementById("btnLogout").addEventListener("click", logout);
     document.getElementById("btnRefresh").addEventListener("click", loadAll);
+    document.getElementById("leadSearch").addEventListener("input", renderLeads);
+    document.getElementById("leadFilter").addEventListener("change", renderLeads);
+    document.getElementById("studentSearch").addEventListener("input", renderStudents);
+    document.getElementById("sessionSearch").addEventListener("input", renderSessions);
 
     document.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
