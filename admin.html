@@ -86,6 +86,7 @@
         <button data-tab="students" type="button">الطلبة</button>
         <button data-tab="sessions" type="button">الحصص والتقدم</button>
         <button data-tab="portal" type="button">الواجبات والتصحيح</button>
+        <button data-tab="schedule" type="button">الجدول والمواعيد</button>
         <button id="btnRefresh" type="button">↻ تحديث</button>
       </div>
 
@@ -171,6 +172,21 @@
         <h3 style="margin:18px 0 8px; font-size:16px;">الواجبات والامتحانات المرفوعة</h3>
         <div id="assignmentsList" class="muted">جاري التحميل...</div>
       </div>
+
+      <!-- Schedule & Bookings -->
+      <div id="tab-schedule" class="card hidden">
+        <div class="row" style="margin-bottom:10px;">
+          <h2 style="margin:0; font-size:17px;">جدول مواعيد الحصص</h2>
+          <select id="bkFilter" style="width:auto;">
+            <option value="all">كل الحالات</option>
+            <option value="pending">بانتظار التأكيد (pending)</option>
+            <option value="confirmed">مؤكدة (confirmed)</option>
+            <option value="completed">خلصت (completed)</option>
+            <option value="cancelled">ملغية (cancelled)</option>
+          </select>
+        </div>
+        <div id="bookingsAdminList" class="muted">جاري التحميل...</div>
+      </div>
     </section>
   </div>
 
@@ -183,6 +199,7 @@
     let SESSIONS = [];
     let ASSIGNMENTS = [];
     let SUBMISSIONS = [];
+    let BOOKINGS = [];
 
     const api = async (path, opts = {}) => {
       const headers = Object.assign({
@@ -202,22 +219,134 @@
     const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     async function loadAll() {
-      const [leads, students, sessions, assigns, subs] = await Promise.all([
+      const [leads, students, sessions, assigns, subs, bks] = await Promise.all([
         api("/rest/v1/leads?select=*&order=created_at.desc"),
         api("/rest/v1/students?select=*&order=full_name.asc"),
         api("/rest/v1/sessions?select=*,students(full_name)&order=session_date.desc&limit=100"),
         api("/rest/v1/assignments?select=*,students(full_name)&order=created_at.desc").catch(() => []),
-        api("/rest/v1/submissions?select=*,students(full_name),assignments(title,max_score,type)&order=submitted_at.desc").catch(() => [])
+        api("/rest/v1/submissions?select=*,students(full_name),assignments(title,max_score,type)&order=submitted_at.desc").catch(() => []),
+        api("/rest/v1/bookings?select=*,students(full_name,grade,parent_phone)&order=start_time.asc").catch(() => [])
       ]);
       LEADS = leads || [];
       STUDENTS = students || [];
       SESSIONS = sessions || [];
       ASSIGNMENTS = assigns || [];
       SUBMISSIONS = subs || [];
+      BOOKINGS = bks || [];
       renderLeads();
       renderStudents();
       renderSessions();
       renderPortalAdmin();
+      renderBookingsAdmin();
+    }
+
+    function renderBookingsAdmin() {
+      const el = document.getElementById("bookingsAdminList");
+      if (!el) return;
+      const flt = document.getElementById("bkFilter")?.value || "all";
+      const rows = BOOKINGS.filter((b) => flt === "all" || b.status === flt);
+      if (!rows.length) {
+        el.innerHTML = "<p class='muted'>مفيش مواعيد مطابقة (أو شغّل calendar_schema.sql في Supabase لتفعيل الجدول).</p>";
+        return;
+      }
+      const stLabels = { pending: "بانتظار التأكيد", confirmed: "مؤكدة ✓", completed: "خلصت", cancelled: "ملغية" };
+      el.innerHTML = rows.map((b) => {
+        const dt = new Date(b.start_time).toLocaleString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" });
+        const stName = b.students?.full_name || "طالب";
+        return `
+          <div class="item">
+            <div class="row">
+              <strong>${esc(stName)} — ${dt}</strong>
+              <span class="badge">${b.booking_type === "trial" ? "Trial" : "حصة كاملة"} • ${b.mode === "home" ? "في البيت" : "أونلاين"} • ${stLabels[b.status] || b.status}</span>
+            </div>
+            <div class="grid2">
+              <div><label>لينك Google Meet</label><input type="url" data-meet-in="${b.id}" value="${esc(b.meet_link || "")}" placeholder="https://meet.google.com/..." /></div>
+              <div style="display:flex; align-items:flex-end; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="primary" data-bk-confirm="${b.id}" style="padding:8px 11px; font-size:12.5px;">حفظ اللينك / تأكيد</button>
+                ${b.status === "confirmed" ? `<button type="button" data-bk-done="${b.id}" style="padding:8px 11px; font-size:12.5px;">خلصت</button>` : ""}
+                <button type="button" data-bk-repeat="${b.id}" style="padding:8px 11px; font-size:12.5px;">تكرار 4 أسابيع</button>
+                <button type="button" data-bk-remind="${b.id}" style="padding:8px 11px; font-size:12.5px;">تذكير WhatsApp</button>
+                ${b.status !== "cancelled" ? `<button type="button" data-bk-cancel="${b.id}" style="padding:8px 11px; font-size:12.5px; color:var(--bad);">إلغاء</button>` : ""}
+              </div>
+            </div>
+          </div>`;
+      }).join("");
+
+      el.querySelectorAll("[data-bk-confirm]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.bkConfirm;
+          const meet_link = el.querySelector(`[data-meet-in="${id}"]`).value.trim();
+          await api(`/rest/v1/bookings?id=eq.${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "confirmed", meet_link })
+          });
+          loadAll();
+        });
+      });
+
+      el.querySelectorAll("[data-bk-done]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await api(`/rest/v1/bookings?id=eq.${btn.dataset.bkDone}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "completed" })
+          });
+          loadAll();
+        });
+      });
+
+      el.querySelectorAll("[data-bk-cancel]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("متأكد إنك عايز تلغي الميعاد ده؟")) return;
+          await api(`/rest/v1/bookings?id=eq.${btn.dataset.bkCancel}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "cancelled" })
+          });
+          loadAll();
+        });
+      });
+
+      el.querySelectorAll("[data-bk-repeat]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const b = BOOKINGS.find((x) => x.id === btn.dataset.bkRepeat);
+          if (!b) return;
+          if (!confirm("تكرار الحصة دي في نفس اليوم والساعة لمدة 4 أسابيع جاية؟")) return;
+          let added = 0;
+          for (let w = 1; w <= 4; w++) {
+            const ns = new Date(new Date(b.start_time).getTime() + w * 7 * 86400000).toISOString();
+            const ne = new Date(new Date(b.end_time).getTime() + w * 7 * 86400000).toISOString();
+            try {
+              await api("/rest/v1/bookings", {
+                method: "POST",
+                headers: { "Prefer": "return=minimal" },
+                body: JSON.stringify({
+                  student_id: b.student_id,
+                  booking_type: "full",
+                  mode: b.mode,
+                  start_time: ns,
+                  end_time: ne,
+                  buffer_minutes: b.buffer_minutes || 15,
+                  status: "confirmed",
+                  meet_link: b.meet_link || ""
+                })
+              });
+              added++;
+            } catch (e) {}
+          }
+          alert(`تم إضافة ${added} حصص من أصل 4.`);
+          loadAll();
+        });
+      });
+
+      el.querySelectorAll("[data-bk-remind]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const b = BOOKINGS.find((x) => x.id === btn.dataset.bkRemind);
+          if (!b) return;
+          const dt = new Date(b.start_time).toLocaleString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" });
+          const msg = `تذكير بحصة الـ Math (${b.students?.full_name || ""}) يوم ${dt}${b.meet_link ? `\nلينك Google Meet:\n${b.meet_link}` : ""}\nمستنيك — مستر مصطفى`;
+          const phone = normalizePhone(b.students?.parent_phone || "");
+          window.open(phone ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+        });
+      });
     }
 
     async function downloadPortalFile(filePath, fileName) {
@@ -543,12 +672,13 @@
     document.getElementById("leadFilter").addEventListener("change", renderLeads);
     document.getElementById("studentSearch").addEventListener("input", renderStudents);
     document.getElementById("sessionSearch").addEventListener("input", renderSessions);
+    document.getElementById("bkFilter").addEventListener("change", renderBookingsAdmin);
 
     document.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-tab]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        ["leads", "students", "sessions", "portal"].forEach((t) => {
+        ["leads", "students", "sessions", "portal", "schedule"].forEach((t) => {
           document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab);
         });
       });

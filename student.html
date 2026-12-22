@@ -104,14 +104,57 @@
       </div>
 
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="active" data-filter="all" type="button">الكل</button>
-        <button data-filter="homework" type="button">الواجبات</button>
-        <button data-filter="exam" type="button">الامتحانات</button>
+        <button class="active" data-section="work" type="button">الواجبات والامتحانات</button>
+        <button data-section="calendar" type="button">الجدول وحجز حصة</button>
       </div>
 
-      <div class="card">
-        <h2 style="margin:0 0 6px; font-size:17px;">الواجبات والامتحانات</h2>
-        <div id="list" class="muted">جاري التحميل...</div>
+      <div id="sec-work" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="active" data-filter="all" type="button">الكل</button>
+          <button data-filter="homework" type="button">الواجبات</button>
+          <button data-filter="exam" type="button">الامتحانات</button>
+        </div>
+
+        <div class="card">
+          <h2 style="margin:0 0 6px; font-size:17px;">الواجبات والامتحانات</h2>
+          <div id="list" class="muted">جاري التحميل...</div>
+        </div>
+      </div>
+
+      <div id="sec-calendar" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="card">
+          <h2 style="margin:0 0 10px; font-size:17px;">احجز حصة جديدة</h2>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px;">
+            <div>
+              <label>اليوم</label>
+              <input id="bkDate" type="date" />
+            </div>
+            <div>
+              <label>نوع الحجز</label>
+              <select id="bkType" style="width:100%; padding:9px 11px; border-radius:9px; font-family:inherit; font-size:14px; background:var(--card); color:var(--ink); border:1px solid var(--border);">
+                <option value="full">حصة كاملة (90 دقيقة)</option>
+                <option value="trial">حصة تجريبية (Trial)</option>
+              </select>
+            </div>
+            <div>
+              <label>المكان</label>
+              <select id="bkMode" style="width:100%; padding:9px 11px; border-radius:9px; font-family:inherit; font-size:14px; background:var(--card); color:var(--ink); border:1px solid var(--border);">
+                <option value="online">أونلاين (Google Meet)</option>
+                <option value="home">في البيت (مدينة نصر / مصر الجديدة)</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <label>اختار ميعاد متاح (بتوقيت القاهرة):</label>
+            <div id="slotsGrid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(115px,1fr)); gap:8px; margin-top:6px;"></div>
+          </div>
+          <div id="bkMsg" class="ok" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <h2 style="margin:0 0 6px; font-size:17px;">مواعيد حصصي القادمة والسابقة</h2>
+          <div id="myBookingsList" class="muted">جاري التحميل...</div>
+        </div>
       </div>
     </section>
   </div>
@@ -123,6 +166,8 @@
     let PROFILE = null;
     let ASSIGNMENTS = [];
     let SUBMISSIONS = [];
+    let MY_BOOKINGS = [];
+    let AVAILABILITY = [];
     let FILTER = "all";
 
     const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -161,13 +206,161 @@
       document.getElementById("welcomeName").textContent = `أهلاً يا ${PROFILE.full_name} 👋`;
       document.getElementById("welcomeGrade").textContent = `${PROFILE.grade} • ${PROFILE.curriculum}`;
 
-      const [assigns, subs] = await Promise.all([
+      const [assigns, subs, bks, avail] = await Promise.all([
         api("/rest/v1/assignments?select=*&order=created_at.desc"),
-        api("/rest/v1/submissions?select=*&order=submitted_at.desc")
+        api("/rest/v1/submissions?select=*&order=submitted_at.desc"),
+        api("/rest/v1/bookings?select=*&order=start_time.asc").catch(() => []),
+        api("/rest/v1/availability?select=*&is_active=eq.true").catch(() => [])
       ]);
       ASSIGNMENTS = assigns || [];
       SUBMISSIONS = subs || [];
+      MY_BOOKINGS = bks || [];
+      AVAILABILITY = avail || [];
       renderList();
+      renderMyBookings();
+      const dEl = document.getElementById("bkDate");
+      if (dEl && !dEl.value) {
+        const tomorrow = new Date(Date.now() + 86400000);
+        dEl.value = tomorrow.toISOString().slice(0, 10);
+      }
+      loadSlots();
+    }
+
+    function pad(n) { return String(n).padStart(2, "0"); }
+
+    async function loadSlots() {
+      const grid = document.getElementById("slotsGrid");
+      const msg = document.getElementById("bkMsg");
+      const dateStr = document.getElementById("bkDate")?.value;
+      if (!grid || !dateStr) return;
+      msg.textContent = "";
+
+      if (!AVAILABILITY.length) {
+        grid.innerHTML = "<p class='muted' style='grid-column:1/-1;'>شغّل calendar_schema.sql في Supabase لتفعيل جدول المواعيد.</p>";
+        return;
+      }
+
+      // Compute weekday in Africa/Cairo
+      const refDate = new Date(dateStr + "T12:00:00Z");
+      const dow = new Date(refDate.toLocaleString("en-US", { timeZone: "Africa/Cairo" })).getDay();
+      const windows = AVAILABILITY.filter((a) => Number(a.day_of_week) === dow);
+      if (!windows.length) {
+        grid.innerHTML = "<p class='muted' style='grid-column:1/-1;'>مفيش مواعيد متاحة في اليوم ده.</p>";
+        return;
+      }
+
+      const dayStart = new Date(dateStr + "T00:00:00+02:00");
+      const dayEnd = new Date(dateStr + "T23:59:59+02:00");
+      const busy = await api("/rest/v1/rpc/get_busy_slots", {
+        method: "POST",
+        body: JSON.stringify({ p_from: dayStart.toISOString(), p_to: dayEnd.toISOString() })
+      }).catch(() => []);
+
+      const mode = document.getElementById("bkMode").value;
+      const bufMin = mode === "home" ? 30 : 15;
+      const durMin = 90;
+
+      const slots = [];
+      windows.forEach((w) => {
+        const [sh, sm] = w.start_hour.split(":").map(Number);
+        const [eh, em] = w.end_hour.split(":").map(Number);
+        let cur = sh * 60 + sm;
+        const end = eh * 60 + em;
+        while (cur + durMin <= end) {
+          const hh = pad(Math.floor(cur / 60));
+          const mm = pad(cur % 60);
+          const eh2 = pad(Math.floor((cur + durMin) / 60));
+          const em2 = pad((cur + durMin) % 60);
+          const sDt = new Date(`${dateStr}T${hh}:${mm}:00+02:00`);
+          const eDt = new Date(`${dateStr}T${eh2}:${em2}:00+02:00`);
+          const isPast = sDt.getTime() < Date.now() + 3600000;
+          const hasConflict = (busy || []).some((b) => {
+            const bStart = new Date(b.start_time).getTime() - (b.buffer_minutes || 15) * 60000;
+            const bEnd = new Date(b.end_time).getTime() + (b.buffer_minutes || 15) * 60000;
+            return sDt.getTime() < bEnd && eDt.getTime() > bStart;
+          });
+          slots.push({ label: `${hh}:${mm}`, sIso: sDt.toISOString(), eIso: eDt.toISOString(), disabled: isPast || hasConflict, busy: hasConflict });
+          cur += 60;
+        }
+      });
+
+      grid.innerHTML = slots.map((sl) => `
+        <button type="button" ${sl.disabled ? "disabled" : ""} data-slot-start="${sl.sIso}" data-slot-end="${sl.eIso}"
+          style="padding:9px 6px; font-size:13px; opacity:${sl.disabled ? "0.45" : "1"}; ${sl.busy ? "border-color:var(--bad); color:var(--bad);" : ""}">
+          ${sl.label}<br><span style="font-size:11px; font-weight:600;">${sl.busy ? "مش متاح" : (sl.disabled ? "انتهى" : "متاح")}</span>
+        </button>`).join("");
+
+      grid.querySelectorAll("button:not([disabled])").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const bkType = document.getElementById("bkType").value;
+          if (bkType === "trial") {
+            const alreadyTried = MY_BOOKINGS.some((b) => b.booking_type === "trial" && b.status !== "cancelled");
+            if (alreadyTried) {
+              msg.className = "err";
+              msg.textContent = "تم حجز حصة تجريبية (Trial) قبل كده — اختار حصة كاملة.";
+              return;
+            }
+          }
+          btn.disabled = true;
+          msg.className = "muted"; msg.textContent = "جاري تثبيت الميعاد...";
+          try {
+            await api("/rest/v1/bookings", {
+              method: "POST",
+              headers: { "Prefer": "return=minimal" },
+              body: JSON.stringify({
+                student_id: PROFILE.id,
+                booking_type: bkType,
+                mode: document.getElementById("bkMode").value,
+                start_time: btn.dataset.slotStart,
+                end_time: btn.dataset.slotEnd,
+                buffer_minutes: bufMin,
+                status: "pending"
+              })
+            });
+            msg.className = "ok";
+            msg.textContent = "تم حجز الميعاد مؤقتاً (pending) ✓ — مستر مصطفى هيأكده ويبعتلك لينك Google Meet.";
+            await loadPortal();
+          } catch (e) {
+            btn.disabled = false;
+            msg.className = "err";
+            msg.textContent = String(e.message).includes("overlap") ? "الميعاد اتحجز حالا — اختار ميعاد تاني." : "خطأ: " + e.message;
+            loadSlots();
+          }
+        });
+      });
+    }
+
+    function renderMyBookings() {
+      const el = document.getElementById("myBookingsList");
+      if (!el) return;
+      if (!MY_BOOKINGS.length) { el.innerHTML = "<p class='muted'>مفيش حصص محجوزة لسه.</p>"; return; }
+      const stLabels = { pending: "بانتظار التأكيد", confirmed: "مؤكدة ✓", completed: "خلصت", cancelled: "ملغية" };
+      el.innerHTML = MY_BOOKINGS.map((b) => {
+        const dt = new Date(b.start_time).toLocaleString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" });
+        const canCancel = (b.status === "pending" || b.status === "confirmed") && (new Date(b.start_time).getTime() > Date.now());
+        return `
+          <div class="item">
+            <div class="row">
+              <strong>${dt}</strong>
+              <span class="badge ${b.status === "confirmed" ? "graded" : ""}">${b.booking_type === "trial" ? "Trial" : "حصة كاملة"} • ${b.mode === "home" ? "في البيت" : "أونلاين"} • ${stLabels[b.status] || b.status}</span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              ${b.meet_link && b.status === "confirmed" ? `<a class="btn-link primary" href="${esc(b.meet_link)}" target="_blank" rel="noopener">دخول Google Meet</a>` : ""}
+              ${canCancel ? `<button type="button" data-cancel-bk="${b.id}" style="color:var(--bad);">إلغاء الحجز</button>` : ""}
+            </div>
+          </div>`;
+      }).join("");
+
+      el.querySelectorAll("[data-cancel-bk]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("متأكد إنك عايز تلغي الحجز ده؟")) return;
+          await api(`/rest/v1/bookings?id=eq.${btn.dataset.cancelBk}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "cancelled" })
+          });
+          loadPortal();
+        });
+      });
     }
 
     function renderList() {
@@ -366,6 +559,18 @@
 
     document.getElementById("btnLogout").addEventListener("click", logout);
     document.getElementById("btnRefresh").addEventListener("click", loadPortal);
+    document.querySelectorAll("[data-section]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-section]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("sec-work").classList.toggle("hidden", btn.dataset.section !== "work");
+        document.getElementById("sec-calendar").classList.toggle("hidden", btn.dataset.section !== "calendar");
+        if (btn.dataset.section === "calendar") loadSlots();
+      });
+    });
+    document.getElementById("bkDate").addEventListener("change", loadSlots);
+    document.getElementById("bkMode").addEventListener("change", loadSlots);
+
     document.querySelectorAll("[data-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-filter]").forEach((b) => b.classList.remove("active"));
