@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لوحة التحكم — Mostafa's Math Hub</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #162032;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #f5b921;
+      --cyan: #38bdf8;
+      --ok: #34d399;
+      --bad: #f87171;
+      --border: #334155;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px 14px 40px;
+      background: var(--bg); color: var(--ink);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px;
+      font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+      background: var(--card-2); color: var(--ink);
+    }
+    button.primary { background: var(--gold); color: #2b1d00; border-color: var(--gold); }
+    button.active { background: var(--cyan); color: #0f172a; border-color: var(--cyan); }
+    input, select, textarea {
+      width: 100%; padding: 9px 11px; border-radius: 9px; font-family: inherit; font-size: 14px;
+      background: var(--card-2); color: var(--ink); border: 1px solid var(--border);
+    }
+    label { display: block; font-size: 12.5px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .item {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #273549; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .err { color: var(--bad); font-size: 13px; font-weight: 700; }
+    .ok { color: var(--ok); font-size: 13px; font-weight: 700; }
+    .hidden { display: none !important; }
+    @media (max-width: 640px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>لوحة تحكم Mostafa's Math Hub</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <a href="index.html" style="color:var(--cyan); font-size:13px; text-decoration:none;">← الرجوع للموقع</a>
+        <button id="btnLogout" class="hidden" type="button">خروج</button>
+      </div>
+    </header>
+
+    <!-- Login Card -->
+    <section id="loginCard" class="card" style="max-width:420px; width:100%; margin:30px auto;">
+      <h2 style="margin:0 0 12px; font-size:18px;">دخول المشرف (Admin)</h2>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div><label>الإيميل</label><input id="loginEmail" type="email" autocomplete="username" /></div>
+        <div><label>الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
+        <button id="btnLogin" class="primary" type="button">دخول</button>
+        <div id="loginErr" class="err"></div>
+      </div>
+    </section>
+
+    <!-- Dashboard -->
+    <section id="dash" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="tabs">
+        <button class="active" data-tab="leads" type="button">طلبات الحجز (Leads)</button>
+        <button data-tab="students" type="button">الطلبة</button>
+        <button data-tab="sessions" type="button">الحصص والتقدم</button>
+        <button id="btnRefresh" type="button">↻ تحديث</button>
+      </div>
+
+      <!-- Leads -->
+      <div id="tab-leads" class="card">
+        <h2 style="margin:0 0 8px; font-size:17px;">طلبات الحجز والحصص التجريبية</h2>
+        <div id="leadsList" class="muted">جاري التحميل...</div>
+      </div>
+
+      <!-- Students -->
+      <div id="tab-students" class="card hidden">
+        <h2 style="margin:0 0 10px; font-size:17px;">إضافة طالب</h2>
+        <div class="grid3">
+          <div><label>اسم الطالب</label><input id="stName" /></div>
+          <div><label>المرحلة</label><input id="stGrade" placeholder="Grade 9 / IGCSE" /></div>
+          <div><label>النظام</label><input id="stCurr" value="IGCSE" /></div>
+          <div><label>اسم ولي الأمر</label><input id="stParent" /></div>
+          <div><label>موبايل ولي الأمر</label><input id="stPhone" /></div>
+          <div><label>النوع</label><select id="stMode"><option value="online">أونلاين</option><option value="home">في البيت</option></select></div>
+        </div>
+        <button id="btnAddStudent" class="primary" style="margin-top:10px;" type="button">+ إضافة طالب</button>
+        <div id="stMsg" class="ok" style="margin-top:6px;"></div>
+        <div id="studentsList" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- Sessions -->
+      <div id="tab-sessions" class="card hidden">
+        <h2 style="margin:0 0 10px; font-size:17px;">تسجيل حصة / تقدم طالب</h2>
+        <div class="grid3">
+          <div><label>الطالب</label><select id="seStudent"></select></div>
+          <div><label>التاريخ</label><input id="seDate" type="date" /></div>
+          <div><label>الموضوع</label><input id="seTopic" placeholder="Quadratics" /></div>
+          <div><label>الحضور</label><select id="seAtt"><option value="true">حضر</option><option value="false">غاب</option></select></div>
+          <div><label>الواجب</label><select id="seHw"><option value="assigned">مطلوب</option><option value="done">خلصه</option><option value="partial">نص نص</option><option value="missing">ماعاملوش</option><option value="none">مفيش</option></select></div>
+          <div><label>الدرجة (من 100 اختياري)</label><input id="seScore" type="number" min="0" max="100" step="0.5" /></div>
+        </div>
+        <div style="margin-top:8px;"><label>ملاحظات</label><textarea id="seNotes" rows="2"></textarea></div>
+        <button id="btnAddSession" class="primary" style="margin-top:10px;" type="button">+ تسجيل الحصة</button>
+        <div id="seMsg" class="ok" style="margin-top:6px;"></div>
+        <div id="sessionsList" style="margin-top:12px;"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/supabase-config.js"></script>
+  <script>
+    const CFG = window.SUPABASE_CONFIG;
+    let TOKEN = localStorage.getItem("mh_admin_token") || "";
+    let STUDENTS = [];
+
+    const api = async (path, opts = {}) => {
+      const headers = Object.assign({
+        "Content-Type": "application/json",
+        "apikey": CFG.publishableKey,
+        "Authorization": "Bearer " + (TOKEN || CFG.publishableKey)
+      }, opts.headers || {});
+      const res = await fetch(CFG.url + path, Object.assign({}, opts, { headers }));
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(txt || res.statusText);
+      }
+      const ct = res.headers.get("content-type") || "";
+      return ct.includes("application/json") ? res.json() : null;
+    };
+
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    async function loadAll() {
+      const [leads, students, sessions] = await Promise.all([
+        api("/rest/v1/leads?select=*&order=created_at.desc"),
+        api("/rest/v1/students?select=*&order=full_name.asc"),
+        api("/rest/v1/sessions?select=*,students(full_name)&order=session_date.desc&limit=50")
+      ]);
+      STUDENTS = students || [];
+      renderLeads(leads || []);
+      renderStudents(STUDENTS);
+      renderSessions(sessions || []);
+    }
+
+    function renderLeads(leads) {
+      const el = document.getElementById("leadsList");
+      if (!leads.length) { el.innerHTML = "<p class='muted'>مفيش طلبات حجز لسه.</p>"; return; }
+      el.innerHTML = leads.map((l) => `
+        <div class="item">
+          <div class="row">
+            <strong>${esc(l.name)} — ${esc(l.level)}</strong>
+            <span class="badge">${l.lesson_type === "home" ? "في البيت" : "أونلاين"} • ${esc(l.status)}</span>
+          </div>
+          ${l.preferred_times ? `<div class="muted">المواعيد: ${esc(l.preferred_times)}</div>` : ""}
+          ${l.notes ? `<div class="muted">ملاحظات: ${esc(l.notes)}</div>` : ""}
+          <div class="row">
+            <select data-lead-status="${l.id}" style="width:auto;">
+              ${["new", "contacted", "trial_booked", "enrolled", "closed"].map((st) => `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`).join("")}
+            </select>
+            <span class="muted">${new Date(l.created_at).toLocaleString("ar-EG")}</span>
+          </div>
+        </div>`).join("");
+
+      el.querySelectorAll("[data-lead-status]").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          await api(`/rest/v1/leads?id=eq.${sel.dataset.leadStatus}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: sel.value })
+          });
+          loadAll();
+        });
+      });
+    }
+
+    function renderStudents(list) {
+      const sel = document.getElementById("seStudent");
+      sel.innerHTML = list.map((s) => `<option value="${s.id}">${esc(s.full_name)} (${esc(s.grade)})</option>`).join("");
+      const el = document.getElementById("studentsList");
+      if (!list.length) { el.innerHTML = "<p class='muted'>مفيش طلبة مسجلين لسه.</p>"; return; }
+      el.innerHTML = list.map((s) => `
+        <div class="item">
+          <div class="row">
+            <strong>${esc(s.full_name)} (${esc(s.grade)})</strong>
+            <span class="badge">${s.mode === "home" ? "في البيت" : "أونلاين"} • ${esc(s.curriculum)}</span>
+          </div>
+          <div class="muted">ولي الأمر: ${esc(s.parent_name || "-")} • ${esc(s.parent_phone || "-")}</div>
+        </div>`).join("");
+    }
+
+    function renderSessions(list) {
+      const el = document.getElementById("sessionsList");
+      if (!list.length) { el.innerHTML = "<p class='muted'>مفيش حصص متسجلة لسه.</p>"; return; }
+      el.innerHTML = list.map((se) => `
+        <div class="item">
+          <div class="row">
+            <strong>${esc(se.students?.full_name || "طالب")} — ${esc(se.topic)}</strong>
+            <span class="badge">${esc(se.session_date)} • ${se.attended ? "حضر" : "غاب"} • ${esc(se.homework_status)}</span>
+          </div>
+          ${se.score !== null ? `<div class="muted">الدرجة: ${se.score}%</div>` : ""}
+          ${se.notes ? `<div class="muted">${esc(se.notes)}</div>` : ""}
+        </div>`).join("");
+    }
+
+    function showDash() {
+      document.getElementById("loginCard").classList.add("hidden");
+      document.getElementById("dash").classList.remove("hidden");
+      document.getElementById("btnLogout").classList.remove("hidden");
+      document.getElementById("seDate").valueAsDate = new Date();
+      loadAll().catch((e) => {
+        if (String(e.message).includes("JWT") || String(e.message).includes("401")) logout();
+      });
+    }
+
+    function logout() {
+      TOKEN = "";
+      localStorage.removeItem("mh_admin_token");
+      document.getElementById("loginCard").classList.remove("hidden");
+      document.getElementById("dash").classList.add("hidden");
+      document.getElementById("btnLogout").classList.add("hidden");
+    }
+
+    document.getElementById("btnLogin").addEventListener("click", async () => {
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      try {
+        const res = await fetch(CFG.url + "/auth/v1/token?grant_type=password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.publishableKey },
+          body: JSON.stringify({
+            email: document.getElementById("loginEmail").value.trim(),
+            password: document.getElementById("loginPass").value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error_description || data.msg || "فشل تسجيل الدخول");
+        TOKEN = data.access_token;
+        localStorage.setItem("mh_admin_token", TOKEN);
+        showDash();
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", logout);
+    document.getElementById("btnRefresh").addEventListener("click", loadAll);
+
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-tab]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        ["leads", "students", "sessions"].forEach((t) => {
+          document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab);
+        });
+      });
+    });
+
+    document.getElementById("btnAddStudent").addEventListener("click", async () => {
+      const full_name = document.getElementById("stName").value.trim();
+      const grade = document.getElementById("stGrade").value.trim();
+      if (!full_name || !grade) return;
+      await api("/rest/v1/students", {
+        method: "POST",
+        headers: { "Prefer": "return=minimal" },
+        body: JSON.stringify({
+          full_name,
+          grade,
+          curriculum: document.getElementById("stCurr").value.trim() || "IGCSE",
+          parent_name: document.getElementById("stParent").value.trim(),
+          parent_phone: document.getElementById("stPhone").value.trim(),
+          mode: document.getElementById("stMode").value
+        })
+      });
+      document.getElementById("stName").value = "";
+      document.getElementById("stMsg").textContent = "تم إضافة الطالب ✓";
+      loadAll();
+    });
+
+    document.getElementById("btnAddSession").addEventListener("click", async () => {
+      const student_id = document.getElementById("seStudent").value;
+      const topic = document.getElementById("seTopic").value.trim();
+      if (!student_id || !topic) return;
+      const scoreRaw = document.getElementById("seScore").value;
+      await api("/rest/v1/sessions", {
+        method: "POST",
+        headers: { "Prefer": "return=minimal" },
+        body: JSON.stringify({
+          student_id,
+          session_date: document.getElementById("seDate").value,
+          topic,
+          attended: document.getElementById("seAtt").value === "true",
+          homework_status: document.getElementById("seHw").value,
+          score: scoreRaw === "" ? null : Number(scoreRaw),
+          notes: document.getElementById("seNotes").value.trim()
+        })
+      });
+      document.getElementById("seTopic").value = "";
+      document.getElementById("seScore").value = "";
+      document.getElementById("seNotes").value = "";
+      document.getElementById("seMsg").textContent = "تم تسجيل الحصة ✓";
+      loadAll();
+    });
+
+    if (TOKEN) showDash();
+  </script>
+</body>
+</html>

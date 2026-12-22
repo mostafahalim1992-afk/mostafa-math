@@ -132,6 +132,30 @@
     }
     errorBox.textContent = "";
     var message = buildMessage();
+
+    // Save lead to Supabase (best-effort; never blocks WhatsApp handoff)
+    if (window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.url && window.SUPABASE_CONFIG.publishableKey) {
+      var payload = {
+        name: fieldValue("f-name"),
+        level: fieldValue("f-level"),
+        lesson_type: lessonType() === "At home" ? "home" : "online",
+        preferred_times: fieldValue("f-time"),
+        notes: fieldValue("f-notes"),
+        status: "new"
+      };
+      fetch(window.SUPABASE_CONFIG.url + "/rest/v1/leads", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": window.SUPABASE_CONFIG.publishableKey,
+          "Authorization": "Bearer " + window.SUPABASE_CONFIG.publishableKey,
+          "Prefer": "return=minimal"
+        },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(function () {});
+    }
+
     window.open("https://wa.me/" + WHATSAPP_NUMBER + "?text=" + encodeURIComponent(message), "_blank", "noopener");
   });
 
