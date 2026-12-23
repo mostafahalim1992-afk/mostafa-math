@@ -71,20 +71,20 @@
       </div>
 
       <div id="loginBox" style="display:flex; flex-direction:column; gap:10px;">
-        <p class="muted" style="margin:0;">ادخل بإيميلك والباسورد عشان تشوف واجباتك وامتحاناتك.</p>
-        <div><label>الإيميل</label><input id="loginEmail" type="email" autocomplete="username" /></div>
+        <p class="muted" style="margin:0;">ادخل برقم الموبايل (أو الإيميل) والباسورد عشان تشوف واجباتك ومواعيدك.</p>
+        <div><label>رقم الموبايل / واتساب (أو الإيميل)</label><input id="loginEmail" type="text" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx" /></div>
         <div><label>الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
         <button id="btnLogin" class="primary" type="button">دخول</button>
         <div id="loginErr" class="err"></div>
       </div>
 
       <div id="signupBox" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
-        <p class="muted" style="margin:0;">سجّل حسابك وهيتضاف تلقائي في بوابة مستر مصطفى.</p>
+        <p class="muted" style="margin:0;">سجّل حسابك برقم الموبايل وهيتضاف تلقائي في بوابة مستر مصطفى.</p>
         <div><label>اسم الطالب</label><input id="suName" type="text" placeholder="أحمد محمد" /></div>
         <div><label>المرحلة / السنة</label><input id="suGrade" type="text" placeholder="Grade 9 / IGCSE" /></div>
         <div><label>نوع الحصة</label><select id="suMode" style="width:100%; padding:9px 11px; border-radius:9px; font-family:inherit; font-size:14px; background:var(--card); color:var(--ink); border:1px solid var(--border);"><option value="online">أونلاين</option><option value="home">في البيت</option></select></div>
-        <div><label>موبايل ولي الأمر (اختياري)</label><input id="suPhone" type="tel" placeholder="01xxxxxxxxx" /></div>
-        <div><label>الإيميل</label><input id="suEmail" type="email" autocomplete="email" /></div>
+        <div><label>رقم الموبايل / واتساب (إجباري)</label><input id="suPhone" type="tel" placeholder="01xxxxxxxxx" required /></div>
+        <div><label>الإيميل (اختياري)</label><input id="suEmail" type="email" autocomplete="email" placeholder="example@gmail.com" /></div>
         <div><label>الباسورد (6 حروف أو أكتر)</label><input id="suPass" type="password" autocomplete="new-password" /></div>
         <button id="btnSignup" class="primary" type="button">إنشاء حساب جديد</button>
         <div id="suMsg" class="ok"></div>
@@ -480,15 +480,26 @@
       document.getElementById("btnLogout").classList.add("hidden");
     }
 
+    function toAuthEmail(phoneOrEmail) {
+      const val = String(phoneOrEmail || "").trim();
+      if (val.includes("@")) return val.toLowerCase();
+      const digits = val.replace(/\D/g, "");
+      if (digits.length < 8) return "";
+      const norm = digits.startsWith("0") ? "20" + digits.slice(1) : digits;
+      return `${norm}@student.mostafamath.local`;
+    }
+
     document.getElementById("btnLogin").addEventListener("click", async () => {
       const err = document.getElementById("loginErr");
       err.textContent = "";
       try {
+        const authEmail = toAuthEmail(document.getElementById("loginEmail").value);
+        if (!authEmail) throw new Error("اكتب رقم موبايل صحيح أو إيميل.");
         const res = await fetch(CFG.url + "/auth/v1/token?grant_type=password", {
           method: "POST",
           headers: { "Content-Type": "application/json", "apikey": CFG.publishableKey },
           body: JSON.stringify({
-            email: document.getElementById("loginEmail").value.trim(),
+            email: authEmail,
             password: document.getElementById("loginPass").value
           })
         });
@@ -522,24 +533,28 @@
       err.textContent = ""; msg.textContent = "";
       const full_name = document.getElementById("suName").value.trim();
       const grade = document.getElementById("suGrade").value.trim();
-      const email = document.getElementById("suEmail").value.trim();
+      const phoneRaw = document.getElementById("suPhone").value.trim();
+      const emailRaw = document.getElementById("suEmail").value.trim();
       const password = document.getElementById("suPass").value;
-      if (!full_name || !grade || !email || password.length < 6) {
-        err.textContent = "اكمل الاسم والمرحلة والإيميل، والباسورد 6 حروف على الأقل.";
+      const phoneDigits = phoneRaw.replace(/\D/g, "");
+      if (!full_name || !grade || phoneDigits.length < 8 || password.length < 6) {
+        err.textContent = "اكمل الاسم والمرحلة ورقم موبايل صحيح، والباسورد 6 حروف على الأقل.";
         return;
       }
+      const authEmail = toAuthEmail(emailRaw || phoneRaw);
       try {
         const res = await fetch(CFG.url + "/auth/v1/signup", {
           method: "POST",
           headers: { "Content-Type": "application/json", "apikey": CFG.publishableKey },
           body: JSON.stringify({
-            email,
+            email: authEmail,
             password,
             data: {
               full_name,
               grade,
               mode: document.getElementById("suMode").value,
-              parent_phone: document.getElementById("suPhone").value.trim()
+              parent_phone: phoneRaw,
+              contact_email: emailRaw
             }
           })
         });
@@ -550,7 +565,7 @@
           localStorage.setItem("mh_student_token", TOKEN);
           showPortal();
         } else {
-          msg.textContent = "تم إنشاء الحساب! افتح إيميلك لتفعيل الحساب وبعدها ادخل.";
+          msg.textContent = "تم إنشاء الحساب! لو لسه ما فتحش، اتأكد إن Confirm email مقفول في Supabase.";
         }
       } catch (e) {
         err.textContent = e.message;
