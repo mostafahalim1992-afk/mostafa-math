@@ -87,6 +87,7 @@
         <button data-tab="sessions" type="button">الحصص والتقدم</button>
         <button data-tab="portal" type="button">الواجبات والتصحيح</button>
         <button data-tab="schedule" type="button">الجدول والمواعيد</button>
+        <button data-tab="subscriptions" type="button">الاشتراكات</button>
         <button id="btnRefresh" type="button">↻ تحديث</button>
       </div>
 
@@ -196,6 +197,21 @@
         </details>
         <div id="bookingsAdminList" class="muted">جاري التحميل...</div>
       </div>
+
+      <div id="tab-subscriptions" class="card hidden">
+        <h2 style="margin:0 0 6px; font-size:17px;">اشتراكات بنك الأسئلة</h2>
+        <p class="muted" style="margin:0 0 12px;">الدفع يدوي (InstaPay / فودافون كاش). بعد ما يوصلك إثبات الدفع على واتساب، فعّل أو مدّد اشتراك الطالب من هنا. التمديد بيتحسب من تاريخ انتهاء الاشتراك الحالي لو لسه شغال.</p>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px;">
+          <div><label>الطالب</label><select id="subStudent"></select></div>
+          <div><label>الخطة</label><select id="subPlan"><option value="weekly">أسبوعي — 30 جنيه / 7 أيام</option><option value="monthly" selected>شهري — 50 جنيه / 30 يوم</option><option value="yearly">سنوي — 450 جنيه / 365 يوم</option></select></div>
+          <div><label>طريقة الدفع</label><select id="subMethod"><option value="instapay">InstaPay</option><option value="vodafone_cash">فودافون كاش</option><option value="other">أخرى</option></select></div>
+          <div><label>ملحوظة (اختياري)</label><input id="subNote" placeholder="رقم العملية / تاريخ التحويل" /></div>
+        </div>
+        <button id="btnActivateSub" class="primary" style="margin-top:12px;" type="button">تفعيل / تمديد الاشتراك</button>
+        <div id="subMsg" class="ok" style="margin-top:6px;"></div>
+        <h3 style="margin:18px 0 4px; font-size:15px;">كل الاشتراكات</h3>
+        <div id="subscriptionsList" class="muted">جاري التحميل...</div>
+      </div>
     </section>
   </div>
 
@@ -209,6 +225,8 @@
     let ASSIGNMENTS = [];
     let SUBMISSIONS = [];
     let BOOKINGS = [];
+    let SUBSCRIPTIONS = [];
+    let SUBS_TABLE_MISSING = false;
 
     const api = async (path, opts = {}) => {
       const headers = Object.assign({
@@ -228,13 +246,16 @@
     const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     async function loadAll() {
-      const [leads, students, sessions, assigns, subs, bks] = await Promise.all([
+      const [leads, students, sessions, assigns, subs, bks, subscriptions] = await Promise.all([
         api("/rest/v1/leads?select=*&order=created_at.desc"),
         api("/rest/v1/students?select=*&order=full_name.asc"),
         api("/rest/v1/sessions?select=*,students(full_name)&order=session_date.desc&limit=100"),
         api("/rest/v1/assignments?select=*,students(full_name)&order=created_at.desc").catch(() => []),
         api("/rest/v1/submissions?select=*,students(full_name),assignments(title,max_score,type)&order=submitted_at.desc").catch(() => []),
-        api("/rest/v1/bookings?select=*,students(full_name,grade,parent_phone)&order=start_time.asc").catch(() => [])
+        api("/rest/v1/bookings?select=*,students(full_name,grade,parent_phone)&order=start_time.asc").catch(() => []),
+        api("/rest/v1/subscriptions?select=*,students(full_name,grade)&order=ends_at.desc")
+          .then((rows) => { SUBS_TABLE_MISSING = false; return rows; })
+          .catch(() => { SUBS_TABLE_MISSING = true; return []; })
       ]);
       LEADS = leads || [];
       STUDENTS = students || [];
@@ -242,11 +263,13 @@
       ASSIGNMENTS = assigns || [];
       SUBMISSIONS = subs || [];
       BOOKINGS = bks || [];
+      SUBSCRIPTIONS = subscriptions || [];
       renderLeads();
       renderStudents();
       renderSessions();
       renderPortalAdmin();
       renderBookingsAdmin();
+      renderSubscriptions();
     }
 
     function renderBookingsAdmin() {
@@ -663,6 +686,63 @@
       });
     }
 
+    const SUB_PLANS = {
+      weekly:  { label: "الأسبوعي", price: 30,  days: 7 },
+      monthly: { label: "الشهري",   price: 50,  days: 30 },
+      yearly:  { label: "السنوي",   price: 450, days: 365 }
+    };
+    const SUB_METHODS = { instapay: "InstaPay", vodafone_cash: "فودافون كاش", other: "أخرى" };
+    const SUB_MISSING_MSG = "جدول الاشتراكات لسه مش متفعل في Supabase. شغّل ملف supabase/subscriptions.sql مرة واحدة من SQL Editor وبعدين اعمل تحديث للصفحة.";
+
+    function subEndDate(studentId, plan) {
+      const days = SUB_PLANS[plan].days;
+      const now = Date.now();
+      const current = SUBSCRIPTIONS
+        .filter((x) => x.student_id === studentId && x.status === "active" && new Date(x.ends_at).getTime() > now)
+        .sort((a, b) => new Date(b.ends_at) - new Date(a.ends_at))[0];
+      const base = current ? new Date(current.ends_at).getTime() : now;
+      return { starts_at: new Date(base).toISOString(), ends_at: new Date(base + days * 86400000).toISOString() };
+    }
+
+    function renderSubscriptions() {
+      const sel = document.getElementById("subStudent");
+      if (sel) {
+        const prev = sel.value;
+        sel.innerHTML = STUDENTS.map((st) => `<option value="${st.id}">${esc(st.full_name)} (${esc(st.grade)})</option>`).join("");
+        if (prev) sel.value = prev;
+      }
+      const el = document.getElementById("subscriptionsList");
+      if (!el) return;
+      if (SUBS_TABLE_MISSING) { el.innerHTML = `<p class='muted'>${SUB_MISSING_MSG}</p>`; return; }
+      if (!SUBSCRIPTIONS.length) { el.innerHTML = "<p class='muted'>مفيش اشتراكات لسه.</p>"; return; }
+      const now = Date.now();
+      el.innerHTML = SUBSCRIPTIONS.map((x) => {
+        const isActive = x.status === "active" && new Date(x.ends_at).getTime() > now;
+        const state = x.status === "cancelled" ? "ملغي" : (isActive ? "فعّال ✓" : "منتهي");
+        const end = new Date(x.ends_at).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "medium" });
+        const plan = SUB_PLANS[x.plan];
+        return `
+          <div class="item">
+            <div class="row">
+              <strong>${esc(x.students?.full_name || "طالب")} (${esc(x.students?.grade || "")})</strong>
+              <span class="badge ${isActive ? "graded" : ""}">${state}</span>
+            </div>
+            <div class="muted">${plan ? plan.label : esc(x.plan)} • ${x.price_egp} جنيه • ${SUB_METHODS[x.payment_method] || esc(x.payment_method)} • ينتهي ${end}${x.note ? " • " + esc(x.note) : ""}</div>
+            ${isActive ? `<div><button type="button" data-cancel-sub="${x.id}" style="color:var(--bad); padding:5px 10px; font-size:12.5px;">إلغاء الاشتراك</button></div>` : ""}
+          </div>`;
+      }).join("");
+      el.querySelectorAll("[data-cancel-sub]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("متأكد إنك عايز تلغي الاشتراك ده؟")) return;
+          await api(`/rest/v1/subscriptions?id=eq.${btn.dataset.cancelSub}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "cancelled" })
+          });
+          loadAll();
+        });
+      });
+    }
+
     function showDash() {
       document.getElementById("loginCard").classList.add("hidden");
       document.getElementById("dash").classList.remove("hidden");
@@ -705,6 +785,44 @@
 
     document.getElementById("btnLogout").addEventListener("click", logout);
     document.getElementById("btnRefresh").addEventListener("click", loadAll);
+    document.getElementById("btnActivateSub").addEventListener("click", async () => {
+      const msg = document.getElementById("subMsg");
+      const student_id = document.getElementById("subStudent").value;
+      const plan = document.getElementById("subPlan").value;
+      if (!student_id) { msg.className = "err"; msg.textContent = "اختار طالب الأول."; return; }
+      if (SUBS_TABLE_MISSING) { msg.className = "err"; msg.textContent = SUB_MISSING_MSG; return; }
+      const student = STUDENTS.find((st) => st.id === student_id);
+      const range = subEndDate(student_id, plan);
+      const endLabel = new Date(range.ends_at).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "long" });
+      if (!confirm(`تفعيل اشتراك ${SUB_PLANS[plan].label} (${SUB_PLANS[plan].price} جنيه) للطالب ${student ? student.full_name : ""} لحد ${endLabel}؟`)) return;
+      const btn = document.getElementById("btnActivateSub");
+      btn.disabled = true;
+      try {
+        await api("/rest/v1/subscriptions", {
+          method: "POST",
+          headers: { "Prefer": "return=minimal" },
+          body: JSON.stringify({
+            student_id,
+            plan,
+            price_egp: SUB_PLANS[plan].price,
+            starts_at: range.starts_at,
+            ends_at: range.ends_at,
+            status: "active",
+            payment_method: document.getElementById("subMethod").value,
+            note: document.getElementById("subNote").value.trim()
+          })
+        });
+        document.getElementById("subNote").value = "";
+        msg.className = "ok";
+        msg.textContent = `تم تفعيل الاشتراك لحد ${endLabel} ✓`;
+        await loadAll();
+      } catch (e) {
+        msg.className = "err";
+        msg.textContent = /subscriptions|42P01|PGRST205/.test(String(e.message)) ? SUB_MISSING_MSG : "حصل خطأ: " + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
     document.getElementById("leadSearch").addEventListener("input", renderLeads);
     document.getElementById("leadFilter").addEventListener("change", renderLeads);
     document.getElementById("studentSearch").addEventListener("input", renderStudents);
@@ -722,7 +840,7 @@
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-tab]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        ["leads", "students", "sessions", "portal", "schedule"].forEach((t) => {
+        ["leads", "students", "sessions", "portal", "schedule", "subscriptions"].forEach((t) => {
           document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab);
         });
       });

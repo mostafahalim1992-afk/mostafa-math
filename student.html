@@ -103,6 +103,14 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="row">
+          <h2 style="margin:0; font-size:17px;">اشتراك بنك الأسئلة</h2>
+          <a class="btn-link primary" href="subscribe.html">الاشتراك / التجديد</a>
+        </div>
+        <div id="subStatus" class="muted" style="margin-top:8px;">جاري التحميل...</div>
+      </div>
+
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="active" data-section="work" type="button">الواجبات والامتحانات</button>
         <button data-section="calendar" type="button">الجدول وحجز حصة</button>
@@ -200,6 +208,7 @@
       const profiles = await api("/rest/v1/students?select=*&limit=1");
       PROFILE = profiles && profiles[0] ? profiles[0] : null;
       if (!PROFILE) {
+        document.getElementById("subStatus").innerHTML = "حسابك لسه مش مربوط بملف طالب، فحالة الاشتراك مش ظاهرة. تواصل مع مستر مصطفى على واتساب.";
         document.getElementById("list").innerHTML = "<p class='err'>حسابك لسه مش مربوط بملف طالب عند مستر مصطفى. تواصل معاه على واتساب.</p>";
         return;
       }
@@ -212,6 +221,7 @@
         api("/rest/v1/bookings?select=*&order=start_time.asc").catch(() => []),
         api("/rest/v1/availability?select=*&is_active=eq.true").catch(() => [])
       ]);
+      loadSubscription();
       ASSIGNMENTS = assigns || [];
       SUBMISSIONS = subs || [];
       MY_BOOKINGS = bks || [];
@@ -361,6 +371,38 @@
           loadPortal();
         });
       });
+    }
+
+    const PLAN_LABELS = { weekly: "الأسبوعي", monthly: "الشهري", yearly: "السنوي" };
+
+    async function loadSubscription() {
+      const el = document.getElementById("subStatus");
+      let subs = null;
+      try {
+        subs = await api("/rest/v1/subscriptions?select=*&order=ends_at.desc");
+      } catch (e) {
+        subs = null; // table may not be applied in Supabase yet
+      }
+      window.MH_SUBSCRIPTION_ACTIVE = false;
+      if (subs === null) {
+        el.innerHTML = "حالة الاشتراك هتظهر هنا قريبًا. لو دفعت اشتراكك ابعت إثبات الدفع لمستر مصطفى على واتساب.";
+        return;
+      }
+      const now = Date.now();
+      const active = (subs || []).find((x) => x.status === "active" && new Date(x.ends_at).getTime() > now);
+      if (active) {
+        window.MH_SUBSCRIPTION_ACTIVE = true;
+        const end = new Date(active.ends_at).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "long" });
+        el.innerHTML = `<span class="ok">اشتراكك فعّال ✓</span> (${PLAN_LABELS[active.plan] || active.plan}) لحد <strong>${end}</strong>.`;
+        return;
+      }
+      if ((subs || []).length) {
+        const last = subs[0];
+        const end = new Date(last.ends_at).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "long" });
+        el.innerHTML = `<span class="err">اشتراكك منتهي</span> (آخر اشتراك ${PLAN_LABELS[last.plan] || last.plan} انتهى ${end}). <a href="subscribe.html" style="color:var(--cyan);">جدّد من هنا</a>.`;
+        return;
+      }
+      el.innerHTML = `لا يوجد اشتراك لسه. <a href="subscribe.html" style="color:var(--cyan);">اشترك في بنك الأسئلة من هنا</a>.`;
     }
 
     function renderList() {

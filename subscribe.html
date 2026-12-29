@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#edf3fc" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b2c52" />
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+<title>اشتراك بنك الأسئلة — Mostafa's Math Hub</title>
+<meta name="description" content="اشتراك بنك أسئلة Mostafa's Math Hub: أسبوعي 30 جنيه، شهري 50 جنيه، سنوي 450 جنيه. الدفع InstaPay أو فودافون كاش." />
+<script src="js/theme-init.js"></script>
+<link rel="stylesheet" href="css/styles.css?v=20261229-nogrid" />
+<style>
+  .sub-wrap{max-width:920px;margin:0 auto;padding:28px 18px 56px}
+  .sub-hero{text-align:center;margin:18px 0 26px}
+  .sub-hero h1{font-size:clamp(28px,6vw,44px);line-height:1.25;margin:8px 0}
+  .sub-hero p{color:var(--muted);font-size:17px;margin:0 auto;max-width:620px}
+  .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:22px 0}
+  .plan{background:var(--surface);border:2px solid var(--line);border-radius:var(--radius);padding:22px;text-align:center;box-shadow:var(--shadow);position:relative}
+  .plan.best{border-color:var(--gold)}
+  .plan .tag{position:absolute;top:-14px;right:18px;background:var(--gold);color:var(--on-gold);font-weight:800;font-size:13px;padding:3px 12px;border-radius:999px}
+  .plan h2{margin:6px 0 2px;font-size:20px}
+  .plan .price{font-size:40px;font-weight:800;color:var(--primary);line-height:1.1}
+  .plan .per{color:var(--muted);font-size:14px;margin-bottom:10px}
+  .plan .note{color:var(--muted);font-size:14.5px;min-height:44px}
+  .plan button{width:100%;margin-top:12px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);margin:18px 0}
+  .panel h2{margin-top:0;font-size:21px}
+  .steps{margin:0;padding-inline-start:22px;line-height:1.9;font-size:16px}
+  .pay-box{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:10px 0}
+  .pay-box .val{font-size:19px;font-weight:800;direction:ltr;unicode-bidi:embed}
+  .pay-box .lbl{color:var(--muted);font-weight:700;font-size:14px}
+  .field{margin:12px 0}
+  .field label{display:block;font-weight:700;margin-bottom:6px}
+  .field input,.field select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+  .wa-btn{display:flex;justify-content:center;width:100%;margin-top:14px;font-size:17px;padding:14px}
+  .chosen{font-weight:800;color:var(--primary)}
+  .back{display:inline-block;margin-bottom:8px;color:var(--cyan);font-weight:700;text-decoration:none}
+  .fine{color:var(--muted);font-size:14px;text-align:center}
+</style>
+</head>
+<body>
+<main class="sub-wrap">
+  <a class="back" href="index.html">← الرجوع للرئيسية</a>
+  <div class="sub-hero">
+    <h1>اشتراك بنك الأسئلة</h1>
+    <p>اختار الخطة المناسبة، حوّل قيمة الاشتراك، وابعت إثبات الدفع على واتساب عشان يتفعّل اشتراكك على حسابك في بوابة الطالب.</p>
+  </div>
+
+  <div class="plans">
+    <div class="plan">
+      <h2>أسبوعي</h2>
+      <div class="price">30 جنيه</div>
+      <div class="per">لمدة 7 أيام</div>
+      <p class="note">مناسبة لو عايز تجرّب البنك الأول قبل ما تلتزم بمدة أطول.</p>
+      <button type="button" class="btn btn-ghost" data-plan="weekly">اختيار الأسبوعي</button>
+    </div>
+    <div class="plan">
+      <h2>شهري</h2>
+      <div class="price">50 جنيه</div>
+      <div class="per">لمدة 30 يوم</div>
+      <p class="note">حوالي 1.67 جنيه في اليوم، أوفر بكتير من تجديد الأسبوعي.</p>
+      <button type="button" class="btn btn-ghost" data-plan="monthly">اختيار الشهري</button>
+    </div>
+    <div class="plan best">
+      <span class="tag">الأوفر</span>
+      <h2>سنوي</h2>
+      <div class="price">450 جنيه</div>
+      <div class="per">لمدة 365 يوم</div>
+      <p class="note">حوالي 1.23 جنيه في اليوم، وبتوفّر 150 جنيه مقارنة بالشهري طول السنة (600 جنيه).</p>
+      <button type="button" class="btn btn-amber" data-plan="yearly">اختيار السنوي</button>
+    </div>
+  </div>
+
+  <section class="panel" aria-labelledby="pay-h">
+    <h2 id="pay-h">خطوات الدفع</h2>
+    <ol class="steps">
+      <li>اختار الخطة من فوق.</li>
+      <li>حوّل قيمة الاشتراك بإحدى الطريقتين:</li>
+    </ol>
+    <div class="pay-box">
+      <span class="lbl">InstaPay</span>
+      <span class="val" id="instapayVal">@mostafa7aim92</span>
+      <button type="button" class="btn btn-ghost" data-copy="@mostafa7aim92">نسخ</button>
+    </div>
+    <div class="pay-box">
+      <span class="lbl">فودافون كاش</span>
+      <span class="val" id="vodafoneVal">01203112750</span>
+      <button type="button" class="btn btn-ghost" data-copy="01203112750">نسخ</button>
+    </div>
+    <ol class="steps" start="3">
+      <li>ابعت إثبات الدفع (سكرين شوت التحويل) على واتساب <span dir="ltr">01500091436</span> مع اسم الطالب والخطة اللي اخترتها.</li>
+      <li>هيتفعّل الاشتراك على حساب الطالب في بوابة الطالب، وتقدر تشوف حالته وتاريخ انتهائه من البوابة.</li>
+    </ol>
+  </section>
+
+  <section class="panel" aria-labelledby="send-h">
+    <h2 id="send-h">إرسال إثبات الدفع</h2>
+    <p>الخطة المختارة: <span class="chosen" id="chosenPlan">الشهري — 50 جنيه</span></p>
+    <div class="field">
+      <label for="studentName">اسم الطالب</label>
+      <input id="studentName" type="text" placeholder="اسم الطالب زي ما هو مسجل في البوابة" autocomplete="name" />
+    </div>
+    <div class="field">
+      <label for="payMethod">حوّلت عن طريق</label>
+      <select id="payMethod">
+        <option value="InstaPay">InstaPay</option>
+        <option value="فودافون كاش">فودافون كاش</option>
+      </select>
+    </div>
+    <a class="btn btn-primary wa-btn" id="waBtn" href="#" target="_blank" rel="noopener">إرسال على واتساب</a>
+    <p class="fine">الزر بيجهّز الرسالة بس، إرفق سكرين شوت التحويل معاها قبل الإرسال.</p>
+  </section>
+</main>
+<script>
+  const PLANS = {
+    weekly:  { label: "الأسبوعي", price: 30,  days: 7 },
+    monthly: { label: "الشهري",   price: 50,  days: 30 },
+    yearly:  { label: "السنوي",   price: 450, days: 365 }
+  };
+  let chosen = "monthly";
+
+  function refreshWa() {
+    const p = PLANS[chosen];
+    document.getElementById("chosenPlan").textContent = `${p.label} — ${p.price} جنيه`;
+    const name = document.getElementById("studentName").value.trim();
+    const method = document.getElementById("payMethod").value;
+    const lines = [
+      "السلام عليكم مستر مصطفى،",
+      `حوّلت اشتراك بنك الأسئلة (${p.label} — ${p.price} جنيه) عن طريق ${method}.`,
+      name ? `اسم الطالب: ${name}` : "اسم الطالب: ",
+      "وهبعت إثبات الدفع هنا، من فضلك فعّل الاشتراك."
+    ];
+    document.getElementById("waBtn").href =
+      "https://wa.me/201500091436?text=" + encodeURIComponent(lines.join("\n"));
+  }
+
+  document.querySelectorAll("[data-plan]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      chosen = btn.dataset.plan;
+      refreshWa();
+      document.getElementById("send-h").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+  document.getElementById("studentName").addEventListener("input", refreshWa);
+  document.getElementById("payMethod").addEventListener("change", refreshWa);
+
+  document.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        btn.textContent = "اتنسخ ✓";
+      } catch (e) {
+        btn.textContent = btn.dataset.copy;
+      }
+      setTimeout(() => { btn.textContent = "نسخ"; }, 2000);
+    });
+  });
+
+  refreshWa();
+</script>
+</body>
+</html>
