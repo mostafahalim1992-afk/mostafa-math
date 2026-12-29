@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>بنك الأسئلة — Mostafa's Math Hub</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #162032;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #f5b921;
+      --cyan: #38bdf8;
+      --ok: #34d399;
+      --bad: #f87171;
+      --border: #334155;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px 14px 40px;
+      background: var(--bg); color: var(--ink);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .item { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button, .btn-link {
+      border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px;
+      font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+      background: var(--card-2); color: var(--ink); text-decoration: none; display: inline-block;
+    }
+    button.primary, .btn-link.primary { background: var(--gold); color: #2b1d00; border-color: var(--gold); }
+    input, select {
+      width: 100%; padding: 9px 11px; border-radius: 9px; font-family: inherit; font-size: 14px;
+      background: var(--card-2); color: var(--ink); border: 1px solid var(--border);
+    }
+    .filters { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #273549; }
+    .badge.easy { color: #6ee7b7; }
+    .badge.medium { color: #fde68a; }
+    .badge.hard { color: #fca5a5; }
+    .q-text { direction: ltr; text-align: left; font-size: 16px; font-weight: 700; white-space: pre-wrap; }
+    .ans-box {
+      direction: ltr; text-align: left; background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.35); border-radius: 10px; padding: 10px 12px;
+      font-size: 14.5px; white-space: pre-wrap;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none !important; }
+    @media (max-width: 560px) { .filters { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>بنك الأسئلة — Mostafa's Math Hub</h1>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <a href="student.html" style="color:var(--cyan); font-size:13px; text-decoration:none;">← بوابة الطالب</a>
+        <a href="subscribe.html" style="color:var(--gold); font-size:13px; text-decoration:none;">الاشتراك</a>
+      </div>
+    </header>
+
+    <section id="lockedBox" class="card hidden" style="text-align:center; padding:28px 18px;">
+      <h2 id="lockedTitle" style="margin:0 0 8px; font-size:19px;">بنك الأسئلة للمشتركين فقط</h2>
+      <p id="lockedText" class="muted" style="margin:0 0 16px;">سجّل دخولك من بوابة الطالب أو فعّل اشتراكك عشان تفتح كل أسئلة الـ IGCSE والـ Past Papers.</p>
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+        <a href="student.html" class="btn-link">دخول الطالب</a>
+        <a href="subscribe.html" class="btn-link primary">تفعيل الاشتراك</a>
+      </div>
+    </section>
+
+    <section id="bankBox" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+      <div class="card">
+        <div class="filters">
+          <input id="qSearch" type="text" placeholder="بحث في الأسئلة أو الموضوع..." />
+          <select id="qTopic"><option value="all">كل الموضوعات</option></select>
+          <select id="qDiff">
+            <option value="all">كل المستويات</option>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <strong id="qCount">0 سؤال</strong>
+          <button id="btnReload" type="button">↻ تحديث</button>
+        </div>
+        <div id="qList" class="muted">جاري التحميل...</div>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/supabase-config.js"></script>
+  <script>
+    const CFG = window.SUPABASE_CONFIG;
+    const TOKEN = localStorage.getItem("mh_student_token") || localStorage.getItem("mh_admin_token") || "";
+    let QUESTIONS = [];
+
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    async function api(path, opts = {}) {
+      const res = await fetch(CFG.url + path, Object.assign({}, opts, {
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": CFG.publishableKey,
+          "Authorization": "Bearer " + TOKEN
+        }
+      }));
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    function showLocked(title, text) {
+      document.getElementById("bankBox").classList.add("hidden");
+      document.getElementById("lockedTitle").textContent = title;
+      document.getElementById("lockedText").textContent = text;
+      document.getElementById("lockedBox").classList.remove("hidden");
+    }
+
+    async function init() {
+      if (!TOKEN) {
+        showLocked("سجّل دخولك الأول", "افتح بوابة الطالب وسجّل دخولك عشان تشوف بنك الأسئلة.");
+        return;
+      }
+
+      try {
+        const isAdmin = await api("/rest/v1/rpc/is_admin", { method: "POST", body: "{}" }).catch(() => false);
+        const hasSub = await api("/rest/v1/rpc/has_active_subscription", { method: "POST", body: "{}" }).catch(() => false);
+        if (!isAdmin && !hasSub) {
+          showLocked("اشتراكك غير فعّال حالياً", "اشترك في بنك الأسئلة (أسبوعي / شهري / سنوي) عشان تفتح كل الأسئلة والحلول.");
+          return;
+        }
+
+        QUESTIONS = await api("/rest/v1/questions?select=*&order=created_at.desc");
+        document.getElementById("lockedBox").classList.add("hidden");
+        document.getElementById("bankBox").classList.remove("hidden");
+
+        const topics = [...new Set(QUESTIONS.map((q) => q.topic))];
+        const sel = document.getElementById("qTopic");
+        sel.innerHTML = `<option value="all">كل الموضوعات</option>` + topics.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+        render();
+      } catch (e) {
+        showLocked("شغّل question_bank_schema.sql الأول", "تأكد إنك شغّلت supabase/question_bank_schema.sql مرة واحدة في Supabase SQL Editor.");
+      }
+    }
+
+    function render() {
+      const search = document.getElementById("qSearch").value.trim().toLowerCase();
+      const topic = document.getElementById("qTopic").value;
+      const diff = document.getElementById("qDiff").value;
+      const filtered = QUESTIONS.filter((q) => {
+        if (topic !== "all" && q.topic !== topic) return false;
+        if (diff !== "all" && q.difficulty !== diff) return false;
+        if (search && !(`${q.topic} ${q.grade} ${q.question_text}`).toLowerCase().includes(search)) return false;
+        return true;
+      });
+
+      document.getElementById("qCount").textContent = `${filtered.length} سؤال`;
+      const el = document.getElementById("qList");
+      if (!filtered.length) { el.innerHTML = "<p class='muted'>مفيش أسئلة مطابقة للفلتر.</p>"; return; }
+
+      el.innerHTML = filtered.map((q) => `
+        <div class="item">
+          <div class="row">
+            <span class="badge">${esc(q.grade)} • ${esc(q.topic)}</span>
+            <span class="badge ${esc(q.difficulty)}">${esc(q.difficulty)}</span>
+          </div>
+          <div class="q-text">${esc(q.question_text)}</div>
+          ${q.hint ? `<div class="muted">💡 تلميح: ${esc(q.hint)}</div>` : ""}
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" data-toggle-ans="${q.id}">إظهار / إخفاء الحل</button>
+            ${q.source_ref ? `<span class="muted">${esc(q.source_ref)}</span>` : ""}
+          </div>
+          <div id="ans-${q.id}" class="ans-box hidden">${esc(q.answer_text)}</div>
+        </div>`).join("");
+
+      el.querySelectorAll("[data-toggle-ans]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.getElementById("ans-" + btn.dataset.toggleAns).classList.toggle("hidden");
+        });
+      });
+    }
+
+    document.getElementById("qSearch").addEventListener("input", render);
+    document.getElementById("qTopic").addEventListener("change", render);
+    document.getElementById("qDiff").addEventListener("change", render);
+    document.getElementById("btnReload").addEventListener("click", init);
+    init();
+  </script>
+</body>
+</html>
