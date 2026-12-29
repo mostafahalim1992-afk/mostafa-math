@@ -80,6 +80,23 @@
     updateReveal();
   });
 
+  /* ----- Mobile menu toggle ----- */
+  var menuToggle = document.getElementById("menu-toggle");
+  var mobileMenu = document.getElementById("mobile-menu");
+  if (menuToggle && mobileMenu) {
+    menuToggle.addEventListener("click", function () {
+      var open = !mobileMenu.hidden;
+      mobileMenu.hidden = open;
+      menuToggle.setAttribute("aria-expanded", open ? "false" : "true");
+    });
+    mobileMenu.querySelectorAll("a").forEach(function (a) {
+      a.addEventListener("click", function () {
+        mobileMenu.hidden = true;
+        menuToggle.setAttribute("aria-expanded", "false");
+      });
+    });
+  }
+
   /* ----- Booking form: live WhatsApp message ----- */
   var form = document.getElementById("booking-form");
   var preview = document.getElementById("msg-preview");
@@ -131,9 +148,11 @@
       return;
     }
     errorBox.textContent = "";
+    var hp = document.getElementById("f-website");
+    if (hp && hp.value.trim()) { return; } // Honeypot spam trap
     var message = buildMessage();
 
-    // Save lead to Supabase (best-effort; never blocks WhatsApp handoff)
+    // Save lead to Supabase (never blocks WhatsApp handoff, but informs user on failure)
     if (window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.url && window.SUPABASE_CONFIG.publishableKey) {
       var payload = {
         name: fieldValue("f-name"),
@@ -153,7 +172,11 @@
         },
         body: JSON.stringify(payload),
         keepalive: true
-      }).catch(function () {});
+      }).then(function (r) {
+        if (!r.ok) { errorBox.textContent = "Note: online save failed, please make sure to send the WhatsApp message."; }
+      }).catch(function () {
+        errorBox.textContent = "Note: online save failed, please make sure to send the WhatsApp message.";
+      });
     }
 
     window.open("https://wa.me/" + WHATSAPP_NUMBER + "?text=" + encodeURIComponent(message), "_blank", "noopener");

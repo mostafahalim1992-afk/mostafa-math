@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
   <title>لوحة التحكم — Mostafa's Math Hub</title>
   <style>
     :root {
@@ -72,8 +73,8 @@
     <section id="loginCard" class="card" style="max-width:420px; width:100%; margin:30px auto;">
       <h2 style="margin:0 0 12px; font-size:18px;">دخول المشرف (Admin)</h2>
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <div><label>الإيميل</label><input id="loginEmail" type="email" autocomplete="username" /></div>
-        <div><label>الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
+        <div><label for="loginEmail">الإيميل</label><input id="loginEmail" type="email" autocomplete="username" /></div>
+        <div><label for="loginPass">الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
         <button id="btnLogin" class="primary" type="button">دخول</button>
         <div id="loginErr" class="err"></div>
       </div>
@@ -774,7 +775,11 @@
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error_description || data.msg || "فشل تسجيل الدخول");
+        if (!res.ok) {
+          const raw = String(data.error_description || data.msg || "");
+          if (/invalid login|credentials/i.test(raw)) throw new Error("الإيميل أو الباسورد غلط.");
+          throw new Error("فشل تسجيل الدخول، تأكد من البيانات وحاول تاني.");
+        }
         TOKEN = data.access_token;
         localStorage.setItem("mh_admin_token", TOKEN);
         showDash();
