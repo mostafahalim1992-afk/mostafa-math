@@ -4,6 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
   <title>بوابة الطالب — Mostafa's Math Hub</title>
   <style>
     :root {
@@ -73,21 +77,21 @@
       </div>
 
       <div id="loginBox" style="display:flex; flex-direction:column; gap:10px;">
-        <p class="muted" style="margin:0;">ادخل برقم الموبايل (أو الإيميل) والباسورد عشان تشوف واجباتك ومواعيدك.</p>
-        <div><label>رقم الموبايل / واتساب (أو الإيميل)</label><input id="loginEmail" type="text" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx" /></div>
-        <div><label>الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
+        <p class="muted" style="margin:0;">ادخل برقم الموبايل والباسورد عشان تشوف واجباتك ومواعيدك. (لو كنت سجّلت قبل كده بإيميل، ادخل بيه.)</p>
+        <div><label for="loginEmail">رقم الموبايل / واتساب</label><input id="loginEmail" type="text" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx" /></div>
+        <div><label for="loginPass">الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
         <button id="btnLogin" class="primary" type="button">دخول</button>
+        <button id="btnForgotPass" type="button" style="background:transparent; border:none; color:var(--cyan); font-size:13px; padding:4px;">نسيت الباسورد؟</button>
         <div id="loginErr" class="err"></div>
       </div>
 
       <div id="signupBox" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
         <p class="muted" style="margin:0;">سجّل حسابك برقم الموبايل وهيتضاف تلقائي في بوابة مستر مصطفى.</p>
-        <div><label>اسم الطالب</label><input id="suName" type="text" placeholder="أحمد محمد" /></div>
-        <div><label>المرحلة / السنة</label><input id="suGrade" type="text" placeholder="Grade 9 / IGCSE" /></div>
-        <div><label>نوع الحصة</label><select id="suMode" style="width:100%; padding:9px 11px; border-radius:9px; font-family:inherit; font-size:14px; background:var(--card); color:var(--ink); border:1px solid var(--border);"><option value="online">أونلاين</option><option value="home">في البيت</option></select></div>
-        <div><label>رقم الموبايل / واتساب (إجباري)</label><input id="suPhone" type="tel" placeholder="01xxxxxxxxx" required /></div>
-        <div><label>الإيميل (اختياري)</label><input id="suEmail" type="email" autocomplete="email" placeholder="example@gmail.com" /></div>
-        <div><label>الباسورد (6 حروف أو أكتر)</label><input id="suPass" type="password" autocomplete="new-password" /></div>
+        <div><label for="suName">اسم الطالب</label><input id="suName" type="text" placeholder="أحمد محمد" /></div>
+        <div><label for="suGrade">المرحلة / السنة</label><input id="suGrade" type="text" placeholder="Grade 9 / IGCSE" /></div>
+        <div><label for="suMode">نوع الحصة</label><select id="suMode" style="width:100%; padding:9px 11px; border-radius:9px; font-family:inherit; font-size:14px; background:var(--card); color:var(--ink); border:1px solid var(--border);"><option value="online">أونلاين</option><option value="home">في البيت</option></select></div>
+        <div><label for="suPhone">رقم الموبايل / واتساب (إجباري — هو اسم الدخول)</label><input id="suPhone" type="tel" placeholder="01xxxxxxxxx" required /></div>
+        <div><label for="suPass">الباسورد (6 حروف أو أكتر)</label><input id="suPass" type="password" autocomplete="new-password" /></div>
         <button id="btnSignup" class="primary" type="button">إنشاء حساب جديد</button>
         <div id="suMsg" class="ok"></div>
         <div id="suErr" class="err"></div>
@@ -206,7 +210,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    async function loadPortal() {
+    async function loadPortal(opts) {
       const profiles = await api("/rest/v1/students?select=*&limit=1");
       PROFILE = profiles && profiles[0] ? profiles[0] : null;
       if (!PROFILE) {
@@ -235,20 +239,48 @@
         const tomorrow = new Date(Date.now() + 86400000);
         dEl.value = tomorrow.toISOString().slice(0, 10);
       }
-      loadSlots();
+      loadSlots(opts && opts.preserveMsg);
     }
 
     function pad(n) { return String(n).padStart(2, "0"); }
 
-    async function loadSlots() {
+    // Accurate Africa/Cairo local time -> UTC ISO (handles EET UTC+2 and summer DST EEST UTC+3)
+    function cairoOffsetStr(dateStr) {
+      try {
+        const probe = new Date(dateStr + "T12:00:00Z");
+        const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", timeZoneName: "shortOffset" }).formatToParts(probe);
+        const tz = (parts.find((p) => p.type === "timeZoneName") || {}).value || "GMT+2";
+        const m = tz.match(/GMT([+-])(\d+)(?::(\d+))?/i);
+        if (!m) return "+02:00";
+        return `${m[1]}${pad(m[2])}:${pad(m[3] || 0)}`;
+      } catch (e) {
+        return "+02:00";
+      }
+    }
+
+    function cairoToDate(dateStr, hh, mm) {
+      return new Date(`${dateStr}T${pad(hh)}:${pad(mm)}:00${cairoOffsetStr(dateStr)}`);
+    }
+
+    function friendlyAuthErr(raw) {
+      const s = String(raw || "");
+      if (/invalid login|credentials/i.test(s)) return "رقم الموبايل أو الباسورد غلط.";
+      if (/already registered|already exists/i.test(s)) return "رقم الموبايل ده متسجل قبل كده — جرّب تسجيل الدخول.";
+      if (/email not confirmed/i.test(s)) return "الحساب محتاج تأكيد الأول، تواصل مع مستر مصطفى على واتساب.";
+      if (/password.*short|at least 6/i.test(s)) return "الباسورد لازم يكون 6 حروف على الأقل.";
+      if (/rate limit|too many/i.test(s)) return "محاولات كتير في وقت قصير، استنى شوية وحاول تاني.";
+      return "حصل خطأ في الدخول، تأكد من البيانات وحاول تاني.";
+    }
+
+    async function loadSlots(preserveMsg = false) {
       const grid = document.getElementById("slotsGrid");
       const msg = document.getElementById("bkMsg");
       const dateStr = document.getElementById("bkDate")?.value;
       if (!grid || !dateStr) return;
-      msg.textContent = "";
+      if (!preserveMsg) msg.textContent = "";
 
       if (!AVAILABILITY.length) {
-        grid.innerHTML = "<p class='muted' style='grid-column:1/-1;'>شغّل calendar_schema.sql في Supabase لتفعيل جدول المواعيد.</p>";
+        grid.innerHTML = "<p class='muted' style='grid-column:1/-1;'>تعذر تحميل المواعيد حالياً، جرّب تحديث الصفحة أو تواصل مع مستر مصطفى على واتساب.</p>";
         return;
       }
 
@@ -261,16 +293,18 @@
         return;
       }
 
-      const dayStart = new Date(dateStr + "T00:00:00+02:00");
-      const dayEnd = new Date(dateStr + "T23:59:59+02:00");
+      const off = cairoOffsetStr(dateStr);
+      const dayStart = new Date(`${dateStr}T00:00:00${off}`);
+      const dayEnd = new Date(`${dateStr}T23:59:59${off}`);
       const busy = await api("/rest/v1/rpc/get_busy_slots", {
         method: "POST",
         body: JSON.stringify({ p_from: dayStart.toISOString(), p_to: dayEnd.toISOString() })
-      }).catch(() => []);
+      }).catch((e) => { console.error("get_busy_slots failed:", e); return []; });
 
       const mode = document.getElementById("bkMode").value;
       const bufMin = mode === "home" ? 30 : 15;
       const durMin = 90;
+      const stepMin = durMin + bufMin;
 
       const slots = [];
       windows.forEach((w) => {
@@ -279,12 +313,14 @@
         let cur = sh * 60 + sm;
         const end = eh * 60 + em;
         while (cur + durMin <= end) {
-          const hh = pad(Math.floor(cur / 60));
-          const mm = pad(cur % 60);
-          const eh2 = pad(Math.floor((cur + durMin) / 60));
-          const em2 = pad((cur + durMin) % 60);
-          const sDt = new Date(`${dateStr}T${hh}:${mm}:00+02:00`);
-          const eDt = new Date(`${dateStr}T${eh2}:${em2}:00+02:00`);
+          const sh2 = Math.floor(cur / 60);
+          const sm2 = cur % 60;
+          const eh2 = Math.floor((cur + durMin) / 60);
+          const em2 = (cur + durMin) % 60;
+          const hh = pad(sh2);
+          const mm = pad(sm2);
+          const sDt = cairoToDate(dateStr, sh2, sm2);
+          const eDt = cairoToDate(dateStr, eh2, em2);
           const isPast = sDt.getTime() < Date.now() + 3600000;
           const hasConflict = (busy || []).some((b) => {
             const bStart = new Date(b.start_time).getTime() - (b.buffer_minutes || 15) * 60000;
@@ -292,7 +328,7 @@
             return sDt.getTime() < bEnd && eDt.getTime() > bStart;
           });
           slots.push({ label: `${hh}:${mm}`, sIso: sDt.toISOString(), eIso: eDt.toISOString(), disabled: isPast || hasConflict, busy: hasConflict });
-          cur += 60;
+          cur += stepMin;
         }
       });
 
@@ -331,12 +367,17 @@
             });
             msg.className = "ok";
             msg.textContent = "تم حجز الميعاد مؤقتاً (pending) ✓ — مستر مصطفى هيأكده ويبعتلك لينك Google Meet.";
-            await loadPortal();
+            await loadPortal({ preserveMsg: true });
           } catch (e) {
             btn.disabled = false;
             msg.className = "err";
-            msg.textContent = String(e.message).includes("overlap") ? "الميعاد اتحجز حالا — اختار ميعاد تاني." : "خطأ: " + e.message;
-            loadSlots();
+            const em = String(e.message || "");
+            if (/overlap/i.test(em)) msg.textContent = "الميعاد اتحجز حالا — اختار ميعاد تاني.";
+            else if (/trial lesson already/i.test(em)) msg.textContent = "تم حجز حصة تجريبية (Trial) قبل كده — اختار حصة كاملة.";
+            else if (/outside available/i.test(em)) msg.textContent = "الميعاد خارج أوقات العمل المتاحة.";
+            else msg.textContent = "تعذر تثبيت الميعاد حالياً، جرّب تاني.";
+            console.error("booking failed:", e);
+            loadSlots(true);
           }
         });
       });
@@ -512,16 +553,23 @@
       document.getElementById("portal").classList.remove("hidden");
       document.getElementById("btnLogout").classList.remove("hidden");
       loadPortal().catch((e) => {
-        if (String(e.message).includes("JWT") || String(e.message).includes("401")) logout();
+        if (/JWT|expired|401/i.test(String(e.message))) {
+          logout("انتهت الجلسة، سجّل دخول تاني.");
+        } else {
+          console.error("loadPortal failed:", e);
+        }
       });
     }
 
-    function logout() {
+    function logout(reason) {
       TOKEN = "";
       localStorage.removeItem("mh_student_token");
       document.getElementById("loginCard").classList.remove("hidden");
       document.getElementById("portal").classList.add("hidden");
       document.getElementById("btnLogout").classList.add("hidden");
+      if (reason && typeof reason === "string") {
+        document.getElementById("loginErr").textContent = reason;
+      }
     }
 
     function toAuthEmail(phoneOrEmail) {
@@ -548,11 +596,36 @@
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error_description || data.msg || "فشل الدخول");
+        if (!res.ok) throw new Error(friendlyAuthErr(data.error_description || data.msg));
         TOKEN = data.access_token;
         localStorage.setItem("mh_student_token", TOKEN);
         showPortal();
       } catch (e) {
+        err.textContent = e.message;
+      }
+    });
+
+    document.getElementById("btnForgotPass").addEventListener("click", async () => {
+      const err = document.getElementById("loginErr");
+      const val = document.getElementById("loginEmail").value.trim();
+      if (!val.includes("@")) {
+        err.className = "muted";
+        err.textContent = "الحسابات برقم الموبايل ملهاش إيميل استرجاع — ابعت رسالة لمستر مصطفى على واتساب (01500091436) وهيعيد تعيين الباسورد.";
+        return;
+      }
+      err.className = "muted";
+      err.textContent = "جاري إرسال رابط إعادة التعيين...";
+      try {
+        const res = await fetch(CFG.url + "/auth/v1/recover", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.publishableKey },
+          body: JSON.stringify({ email: val.toLowerCase() })
+        });
+        if (!res.ok) throw new Error("تعذر الإرسال حالياً، جرّب تاني.");
+        err.className = "ok";
+        err.textContent = "لو الإيميل مسجل، بعتنالك رابط إعادة تعيين الباسورد.";
+      } catch (e) {
+        err.className = "err";
         err.textContent = e.message;
       }
     });
@@ -578,14 +651,13 @@
       const full_name = document.getElementById("suName").value.trim();
       const grade = document.getElementById("suGrade").value.trim();
       const phoneRaw = document.getElementById("suPhone").value.trim();
-      const emailRaw = document.getElementById("suEmail").value.trim();
       const password = document.getElementById("suPass").value;
       const phoneDigits = phoneRaw.replace(/\D/g, "");
       if (!full_name || !grade || phoneDigits.length < 8 || password.length < 6) {
         err.textContent = "اكمل الاسم والمرحلة ورقم موبايل صحيح، والباسورد 6 حروف على الأقل.";
         return;
       }
-      const authEmail = toAuthEmail(emailRaw || phoneRaw);
+      const authEmail = toAuthEmail(phoneRaw);
       try {
         const res = await fetch(CFG.url + "/auth/v1/signup", {
           method: "POST",
@@ -597,19 +669,18 @@
               full_name,
               grade,
               mode: document.getElementById("suMode").value,
-              parent_phone: phoneRaw,
-              contact_email: emailRaw
+              parent_phone: phoneRaw
             }
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.msg || data.error_description || "فشل إنشاء الحساب");
+        if (!res.ok) throw new Error(friendlyAuthErr(data.msg || data.error_description));
         if (data.access_token) {
           TOKEN = data.access_token;
           localStorage.setItem("mh_student_token", TOKEN);
           showPortal();
         } else {
-          msg.textContent = "تم إنشاء الحساب! لو لسه ما فتحش، اتأكد إن Confirm email مقفول في Supabase.";
+          msg.textContent = "تم إنشاء الحساب بنجاح! تقدر تسجّل دخولك الآن.";
         }
       } catch (e) {
         err.textContent = e.message;

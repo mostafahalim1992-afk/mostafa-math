@@ -4,6 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
   <title>لوحة التحكم — Mostafa's Math Hub</title>
   <style>
     :root {
@@ -76,6 +80,7 @@
         <div><label for="loginEmail">الإيميل</label><input id="loginEmail" type="email" autocomplete="username" /></div>
         <div><label for="loginPass">الباسورد</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
         <button id="btnLogin" class="primary" type="button">دخول</button>
+        <button id="btnForgotPass" type="button" style="background:transparent; border:none; color:var(--cyan); font-size:13px; padding:4px;">نسيت الباسورد؟</button>
         <div id="loginErr" class="err"></div>
       </div>
     </section>
@@ -196,6 +201,10 @@
           <button id="btnSaveGas" type="button" style="margin-top:8px; font-size:12.5px;">حفظ الإعداد محلياً</button>
           <span id="gasMsg" class="ok" style="margin-right:8px;"></span>
         </details>
+        <details style="background:var(--card-2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+          <summary style="cursor:pointer; font-weight:700; font-size:13.5px;">أوقات العمل الأسبوعية (تعديل المواعيد المتاحة للطلبة)</summary>
+          <div id="availabilityEditor" class="muted" style="margin-top:8px;">جاري التحميل...</div>
+        </details>
         <div id="bookingsAdminList" class="muted">جاري التحميل...</div>
       </div>
 
@@ -226,6 +235,7 @@
     let ASSIGNMENTS = [];
     let SUBMISSIONS = [];
     let BOOKINGS = [];
+    let AVAILABILITY = [];
     let SUBSCRIPTIONS = [];
     let SUBS_TABLE_MISSING = false;
 
@@ -247,13 +257,14 @@
     const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     async function loadAll() {
-      const [leads, students, sessions, assigns, subs, bks, subscriptions] = await Promise.all([
+      const [leads, students, sessions, assigns, subs, bks, avail, subscriptions] = await Promise.all([
         api("/rest/v1/leads?select=*&order=created_at.desc"),
         api("/rest/v1/students?select=*&order=full_name.asc"),
         api("/rest/v1/sessions?select=*,students(full_name)&order=session_date.desc&limit=100"),
-        api("/rest/v1/assignments?select=*,students(full_name)&order=created_at.desc").catch(() => []),
-        api("/rest/v1/submissions?select=*,students(full_name),assignments(title,max_score,type)&order=submitted_at.desc").catch(() => []),
-        api("/rest/v1/bookings?select=*,students(full_name,grade,parent_phone)&order=start_time.asc").catch(() => []),
+        api("/rest/v1/assignments?select=*,students(full_name)&order=created_at.desc").catch((e) => { console.error(e); return []; }),
+        api("/rest/v1/submissions?select=*,students(full_name),assignments(title,max_score,type)&order=submitted_at.desc").catch((e) => { console.error(e); return []; }),
+        api("/rest/v1/bookings?select=*,students(full_name,grade,parent_phone)&order=start_time.asc").catch((e) => { console.error(e); return []; }),
+        api("/rest/v1/availability?select=*&order=day_of_week.asc,start_hour.asc").catch((e) => { console.error(e); return []; }),
         api("/rest/v1/subscriptions?select=*,students(full_name,grade)&order=ends_at.desc")
           .then((rows) => { SUBS_TABLE_MISSING = false; return rows; })
           .catch(() => { SUBS_TABLE_MISSING = true; return []; })
@@ -264,13 +275,63 @@
       ASSIGNMENTS = assigns || [];
       SUBMISSIONS = subs || [];
       BOOKINGS = bks || [];
+      AVAILABILITY = avail || [];
       SUBSCRIPTIONS = subscriptions || [];
       renderLeads();
       renderStudents();
       renderSessions();
       renderPortalAdmin();
+      renderAvailabilityAdmin();
       renderBookingsAdmin();
       renderSubscriptions();
+    }
+
+    const DAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+    function renderAvailabilityAdmin() {
+      const el = document.getElementById("availabilityEditor");
+      if (!el) return;
+      if (!AVAILABILITY.length) {
+        el.innerHTML = "<p class='muted'>لا توجد قواعد مواعيد حالياً.</p>";
+        return;
+      }
+      el.innerHTML = AVAILABILITY.map((a) => `
+        <div class="row" style="padding:6px 0; border-bottom:1px dashed var(--border); gap:8px;">
+          <strong style="min-width:70px;">${DAY_NAMES[Number(a.day_of_week)] || a.day_of_week}</strong>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <input type="time" data-av-start="${a.id}" value="${esc(String(a.start_hour).slice(0,5))}" style="width:auto;" />
+            <span>إلى</span>
+            <input type="time" data-av-end="${a.id}" value="${esc(String(a.end_hour).slice(0,5))}" style="width:auto;" />
+            <label style="display:inline-flex; align-items:center; gap:4px; margin:0; cursor:pointer;">
+              <input type="checkbox" data-av-active="${a.id}" ${a.is_active ? "checked" : ""} style="width:auto;" /> متاح
+            </label>
+            <button type="button" class="primary" data-av-save="${a.id}" style="padding:6px 10px; font-size:12.5px;">حفظ</button>
+          </div>
+        </div>`).join("");
+      el.querySelectorAll("[data-av-save]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.avSave;
+          const start_hour = el.querySelector(`[data-av-start="${id}"]`).value;
+          const end_hour = el.querySelector(`[data-av-end="${id}"]`).value;
+          const is_active = el.querySelector(`[data-av-active="${id}"]`).checked;
+          if (!start_hour || !end_hour || end_hour <= start_hour) {
+            alert("وقت النهاية لازم يكون بعد وقت البداية.");
+            return;
+          }
+          btn.disabled = true;
+          try {
+            await api(`/rest/v1/availability?id=eq.${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ start_hour, end_hour, is_active })
+            });
+            btn.textContent = "تم ✓";
+            setTimeout(() => { btn.textContent = "حفظ"; btn.disabled = false; }, 1500);
+            loadAll();
+          } catch (e) {
+            btn.disabled = false;
+            alert("تعذر حفظ المواعيد: " + e.message);
+          }
+        });
+      });
     }
 
     function renderBookingsAdmin() {
@@ -279,7 +340,7 @@
       const flt = document.getElementById("bkFilter")?.value || "all";
       const rows = BOOKINGS.filter((b) => flt === "all" || b.status === flt);
       if (!rows.length) {
-        el.innerHTML = "<p class='muted'>مفيش مواعيد مطابقة (أو شغّل calendar_schema.sql في Supabase لتفعيل الجدول).</p>";
+        el.innerHTML = "<p class='muted'>مفيش مواعيد مطابقة.</p>";
         return;
       }
       const stLabels = { pending: "بانتظار التأكيد", confirmed: "مؤكدة ✓", completed: "خلصت", cancelled: "ملغية" };
@@ -333,8 +394,13 @@
               if (out.ok && out.meet_link) {
                 meet_link = out.meet_link;
                 calendar_event_id = out.event_id || "";
+              } else {
+                alert("تعذر إنشاء لينك Meet تلقائياً — تقدر تحطه يدوياً أو تراجع إعداد Apps Script.");
               }
-            } catch (e) {}
+            } catch (e) {
+              console.error("Meet webhook failed:", e);
+              alert("فشل الاتصال بـ Google Meet webhook: " + e.message);
+            }
           }
 
           await api(`/rest/v1/bookings?id=eq.${id}`, {
@@ -372,6 +438,7 @@
           if (!b) return;
           if (!confirm("تكرار الحصة دي في نفس اليوم والساعة لمدة 4 أسابيع جاية؟")) return;
           let added = 0;
+          const errs = [];
           for (let w = 1; w <= 4; w++) {
             const ns = new Date(new Date(b.start_time).getTime() + w * 7 * 86400000).toISOString();
             const ne = new Date(new Date(b.end_time).getTime() + w * 7 * 86400000).toISOString();
@@ -391,9 +458,11 @@
                 })
               });
               added++;
-            } catch (e) {}
+            } catch (e) {
+              errs.push(`أسبوع ${w}: ${/overlap/i.test(String(e.message)) ? "تعارض في الميعاد" : e.message}`);
+            }
           }
-          alert(`تم إضافة ${added} حصص من أصل 4.`);
+          alert(`تم إضافة ${added} حصص من أصل 4.` + (errs.length ? `\n\nالأخطاء:\n${errs.join("\n")}` : ""));
           loadAll();
         });
       });
@@ -430,7 +499,7 @@
 
       const subEl = document.getElementById("submissionsList");
       if (!SUBMISSIONS.length) {
-        subEl.innerHTML = "<p class='muted'>مفيش تسليمات من الطلبة لسه (أو شغّل portal_schema.sql في Supabase لو لسه مش متشغل).</p>";
+        subEl.innerHTML = "<p class='muted'>مفيش تسليمات من الطلبة لسه.</p>";
       } else {
         subEl.innerHTML = SUBMISSIONS.map((sb) => `
           <div class="item">
@@ -545,6 +614,7 @@
             <strong>${esc(l.name)} — ${esc(l.level)}</strong>
             <span class="badge">${l.lesson_type === "home" ? "في البيت" : "أونلاين"} • ${esc(l.status)}</span>
           </div>
+          ${l.phone ? `<div class="muted">الموبايل / واتساب: <a href="https://wa.me/${normalizePhone(l.phone)}" target="_blank" rel="noopener" style="color:var(--cyan);" dir="ltr">${esc(l.phone)}</a></div>` : `<div class="muted">الموبايل: —</div>`}
           ${l.preferred_times ? `<div class="muted">المواعيد: ${esc(l.preferred_times)}</div>` : ""}
           ${l.notes ? `<div class="muted">ملاحظات: ${esc(l.notes)}</div>` : ""}
           <div class="row">
@@ -626,7 +696,7 @@
         <div class="item">
           <div class="row">
             <strong>${esc(s.full_name)} (${esc(s.grade)})</strong>
-            <span class="badge">${s.mode === "home" ? "في البيت" : "أونلاين"} • ${esc(s.curriculum)}</span>
+            <span class="badge">${s.mode === "home" ? "في البيت" : "أونلاين"} • ${esc(s.curriculum)} • ${s.user_id ? "مرتبط بحساب ✓" : "غير مرتبط بحساب طالب"}</span>
           </div>
           <div class="muted">ولي الأمر: ${esc(s.parent_name || "-")} • ${esc(s.parent_phone || "-")}</div>
           <div class="row" style="margin-top:4px;">
@@ -744,26 +814,49 @@
       });
     }
 
-    function showDash() {
+    async function verifyIsAdmin() {
+      try {
+        const res = await api("/rest/v1/rpc/is_admin", { method: "POST", body: "{}" });
+        return res === true;
+      } catch (e) {
+        console.error("is_admin check failed:", e);
+        return false;
+      }
+    }
+
+    async function showDash() {
+      const ok = await verifyIsAdmin();
+      if (!ok) {
+        logout("الحساب ده مش حساب مشرف (Admin). استخدم بوابة الطالب.");
+        return;
+      }
       document.getElementById("loginCard").classList.add("hidden");
       document.getElementById("dash").classList.remove("hidden");
       document.getElementById("btnLogout").classList.remove("hidden");
       document.getElementById("seDate").valueAsDate = new Date();
       loadAll().catch((e) => {
-        if (String(e.message).includes("JWT") || String(e.message).includes("401")) logout();
+        if (/JWT|expired|401/i.test(String(e.message))) {
+          logout("انتهت الجلسة، سجّل دخول تاني.");
+        } else {
+          console.error("loadAll failed:", e);
+        }
       });
     }
 
-    function logout() {
+    function logout(reason) {
       TOKEN = "";
       localStorage.removeItem("mh_admin_token");
       document.getElementById("loginCard").classList.remove("hidden");
       document.getElementById("dash").classList.add("hidden");
       document.getElementById("btnLogout").classList.add("hidden");
+      if (reason && typeof reason === "string") {
+        document.getElementById("loginErr").textContent = reason;
+      }
     }
 
     document.getElementById("btnLogin").addEventListener("click", async () => {
       const err = document.getElementById("loginErr");
+      err.className = "err";
       err.textContent = "";
       try {
         const res = await fetch(CFG.url + "/auth/v1/token?grant_type=password", {
@@ -781,9 +874,40 @@
           throw new Error("فشل تسجيل الدخول، تأكد من البيانات وحاول تاني.");
         }
         TOKEN = data.access_token;
+        const ok = await verifyIsAdmin();
+        if (!ok) {
+          TOKEN = "";
+          localStorage.removeItem("mh_admin_token");
+          throw new Error("الحساب ده مش حساب مشرف (Admin). استخدم بوابة الطالب.");
+        }
         localStorage.setItem("mh_admin_token", TOKEN);
         showDash();
       } catch (e) {
+        err.textContent = e.message;
+      }
+    });
+
+    document.getElementById("btnForgotPass").addEventListener("click", async () => {
+      const err = document.getElementById("loginErr");
+      const email = document.getElementById("loginEmail").value.trim();
+      if (!email || !email.includes("@")) {
+        err.className = "err";
+        err.textContent = "اكتب إيميل الأدمن الأول وبعدين اضغط نسيت الباسورد.";
+        return;
+      }
+      err.className = "muted";
+      err.textContent = "جاري إرسال رابط إعادة التعيين...";
+      try {
+        const res = await fetch(CFG.url + "/auth/v1/recover", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.publishableKey },
+          body: JSON.stringify({ email })
+        });
+        if (!res.ok) throw new Error("تعذر الإرسال حالياً، جرّب تاني.");
+        err.className = "ok";
+        err.textContent = "لو الإيميل مسجل، بعتنالك رابط إعادة تعيين الباسورد.";
+      } catch (e) {
+        err.className = "err";
         err.textContent = e.message;
       }
     });

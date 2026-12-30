@@ -84,16 +84,17 @@
   var menuToggle = document.getElementById("menu-toggle");
   var mobileMenu = document.getElementById("mobile-menu");
   if (menuToggle && mobileMenu) {
+    function setMenuState(isOpen) {
+      mobileMenu.hidden = !isOpen;
+      menuToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      menuToggle.setAttribute("aria-label", isOpen ? "Close menu" : "Open menu");
+      menuToggle.textContent = isOpen ? "✕" : "☰";
+    }
     menuToggle.addEventListener("click", function () {
-      var open = !mobileMenu.hidden;
-      mobileMenu.hidden = open;
-      menuToggle.setAttribute("aria-expanded", open ? "false" : "true");
+      setMenuState(mobileMenu.hidden);
     });
     mobileMenu.querySelectorAll("a").forEach(function (a) {
-      a.addEventListener("click", function () {
-        mobileMenu.hidden = true;
-        menuToggle.setAttribute("aria-expanded", "false");
-      });
+      a.addEventListener("click", function () { setMenuState(false); });
     });
   }
 
@@ -106,7 +107,8 @@
   var WHATSAPP_NUMBER = "201500091436";
 
   function fieldValue(id) {
-    return document.getElementById(id).value.trim();
+    var el = document.getElementById(id);
+    return el ? el.value.trim() : "";
   }
   function lessonType() {
     var checked = form.querySelector('input[name="type"]:checked');
@@ -114,22 +116,31 @@
   }
   function buildMessage() {
     var name = fieldValue("f-name");
+    var phone = fieldValue("f-phone");
     var level = fieldValue("f-level");
     var time = fieldValue("f-time");
     var notes = fieldValue("f-notes");
     var lines = ["Hello Mostafa, I would like to book a free trial math lesson."];
     if (name) lines.push("Name: " + name);
+    if (phone) lines.push("Phone/WhatsApp: " + phone);
     if (level) lines.push("Student level/year: " + level);
     lines.push("Lesson type: " + lessonType());
     if (time) lines.push("Preferred days/times: " + time);
     if (notes) lines.push("Notes: " + notes);
     return lines.join("\n");
   }
+  function clearInvalid() {
+    ["f-name", "f-phone", "f-level"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.removeAttribute("aria-invalid");
+    });
+  }
   function refreshPreview() {
     preview.textContent = buildMessage();
   }
   form.addEventListener("input", function () {
     errorBox.textContent = "";
+    clearInvalid();
     refreshPreview();
   });
   form.addEventListener("change", refreshPreview);
@@ -137,14 +148,27 @@
 
   form.addEventListener("submit", function (e) {
     e.preventDefault();
+    clearInvalid();
     if (!fieldValue("f-name")) {
+      var nameEl = document.getElementById("f-name");
+      nameEl.setAttribute("aria-invalid", "true");
       errorBox.textContent = "Please add your name so Mostafa knows who is booking.";
-      document.getElementById("f-name").focus();
+      nameEl.focus();
+      return;
+    }
+    var phoneDigits = fieldValue("f-phone").replace(/\D/g, "");
+    if (phoneDigits.length < 8) {
+      var phoneEl = document.getElementById("f-phone");
+      phoneEl.setAttribute("aria-invalid", "true");
+      errorBox.textContent = "Please add a valid WhatsApp or phone number so Mostafa can reach you.";
+      phoneEl.focus();
       return;
     }
     if (!fieldValue("f-level")) {
+      var levelEl = document.getElementById("f-level");
+      levelEl.setAttribute("aria-invalid", "true");
       errorBox.textContent = "Please add the student's level/year so the trial lesson is pitched right.";
-      document.getElementById("f-level").focus();
+      levelEl.focus();
       return;
     }
     errorBox.textContent = "";
@@ -156,6 +180,7 @@
     if (window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.url && window.SUPABASE_CONFIG.publishableKey) {
       var payload = {
         name: fieldValue("f-name"),
+        phone: fieldValue("f-phone"),
         level: fieldValue("f-level"),
         lesson_type: lessonType() === "At home" ? "home" : "online",
         preferred_times: fieldValue("f-time"),

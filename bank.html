@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="بنك أسئلة Mostafa's Math Hub للمشتركين." />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
   <title>بنك الأسئلة — Mostafa's Math Hub</title>
   <style>
     :root {
@@ -150,7 +156,8 @@
         sel.innerHTML = `<option value="all">كل الموضوعات</option>` + topics.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
         render();
       } catch (e) {
-        showLocked("شغّل question_bank_schema.sql الأول", "تأكد إنك شغّلت supabase/question_bank_schema.sql مرة واحدة في Supabase SQL Editor.");
+        console.error("bank load failed:", e);
+        showLocked("تعذر تحميل بنك الأسئلة حالياً", "جرّب تحديث الصفحة بعد شوية أو سجّل دخولك من بوابة الطالب.");
       }
     }
 
